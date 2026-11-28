@@ -76,7 +76,7 @@ const setStatus=(message,type='')=>{status.textContent=message;status.dataset.ti
 const espera=document.getElementById('eco360-espera');
 // Activar solo después de confirmar que Apps Script publica 0.5.14.
 // Evita agregar una consulta fallida y empeorar los tiempos del 0.5.13.
-const ECO360_ENTRADA_RAPIDA_ACTIVA=false;
+const ECO360_ENTRADA_RAPIDA_ACTIVA=true;
 // Transferencia efímera entre páginas: no evita validaciones del servidor al guardar.
 const ECO360_HANDOFF_PREFIX='eco360:handoff:';
 function entregarUnaVez(tipo,id,ciclo,data){

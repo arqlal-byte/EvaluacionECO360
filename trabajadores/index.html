@@ -271,17 +271,22 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
 </style><style>/* Portal único: el formulario heredado es interno, nunca un segundo acceso. */
 #worker-intro{display:none!important}
 #worker-portal-cargando[hidden]{display:none!important}
-#worker-portal-cargando{margin:0 auto 18px;padding:26px 22px;background:#fff;border:1px solid #d8e1ec;border-radius:15px;box-shadow:0 6px 22px #0e29460b}
-#worker-portal-cargando h2{font-size:22px;color:#0d2b4d;margin:0 0 12px}
-#worker-portal-cargando p{font-size:14px;line-height:1.5;color:#60748a}
-#worker-portal-cargando a,#worker-portal-retorno a{color:#123b64;font-weight:700}
+#worker-portal-cargando{display:flex;align-items:center;justify-content:center;min-height:180px;margin:0 auto 18px;padding:24px;background:transparent;border:0;box-shadow:none}
+#worker-portal-cargando .eco360-loading-spinner{width:38px;height:38px;border:3px solid #dfe8f2;border-top-color:#17486f;border-radius:50%;animation:eco360-loading-spin .85s linear infinite}
+@keyframes eco360-loading-spin{to{transform:rotate(360deg)}}
+#worker-portal-cargando #worker-portal-estado{display:none}
+#worker-portal-cargando.eco360-loading-error{display:block;min-height:0;text-align:center}
+#worker-portal-cargando.eco360-loading-error .eco360-loading-spinner{display:none}
+#worker-portal-cargando.eco360-loading-error #worker-portal-estado{display:block;max-width:550px;margin:12px auto;color:#a31529;line-height:1.5}
+#worker-portal-retorno a{color:#123b64;font-weight:700}
+@media(prefers-reduced-motion:reduce){#worker-portal-cargando .eco360-loading-spinner{animation-duration:2.5s}}
 #worker-portal-retorno{font-size:13px;text-align:right;margin-bottom:10px}
 </style></head><body><div class="screen"><header class="topbar"><img class="corporate" src="../assets/eco-cocacola-oficial.png" alt="Logotipo oficial de Embotelladora de Colima, Coca-Cola y Cervecería de la Costa" width="520" height="130"><h1 class="title">Evaluación 360 ECO</h1></header><main>  <!-- Acceso independiente para trabajadores: enlace ?page=trabajadores. -->
   <section id="view-trabajadores" class="eco360-worker-view main-view">
     <div id="worker-portal-retorno"><a href="../">Cambiar de nómina</a></div>
-    <div id="worker-portal-cargando" class="eco360-worker-card" role="status" aria-live="polite">
-      <h2>Preparando tu evaluación de líder</h2>
-      <p id="worker-portal-estado">Consultando tu asignación y el cuestionario del ciclo…</p>
+    <div id="worker-portal-cargando" role="status" aria-live="polite" aria-label="Cargando evaluación">
+      <span class="eco360-loading-spinner" aria-hidden="true"></span>
+      <p id="worker-portal-estado" role="alert"></p>
     </div>
     <div id="worker-intro" class="eco360-worker-card">
       <h2>Consulta tu líder asignado</h2>
@@ -376,7 +381,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   function msg(id, texto, error) { const n=get(id); n.textContent=texto||''; n.className='eco360-worker-feedback'+(error?' error':''); }
   function estadoPortal(texto,error) {
     const panel=get('worker-portal-cargando'),mensaje=get('worker-portal-estado');
-    panel.hidden=false; mensaje.textContent=texto; mensaje.style.color=error?'#a31529':'#60748a';
+    panel.hidden=false; panel.classList.toggle('eco360-loading-error',!!error); mensaje.textContent=error?texto:''; mensaje.style.color=error?'#a31529':'#60748a';
   }
   function ocultarCargaPortal() { get('worker-portal-cargando').hidden=true; }
   function api(method,arg,yes,no) {

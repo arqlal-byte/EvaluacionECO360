@@ -268,8 +268,21 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     margin-bottom:5px;
   }
 }
+</style><style>/* Portal único: el formulario heredado es interno, nunca un segundo acceso. */
+#worker-intro{display:none!important}
+#worker-portal-cargando[hidden]{display:none!important}
+#worker-portal-cargando{margin:0 auto 18px;padding:26px 22px;background:#fff;border:1px solid #d8e1ec;border-radius:15px;box-shadow:0 6px 22px #0e29460b}
+#worker-portal-cargando h2{font-size:22px;color:#0d2b4d;margin:0 0 12px}
+#worker-portal-cargando p{font-size:14px;line-height:1.5;color:#60748a}
+#worker-portal-cargando a,#worker-portal-retorno a{color:#123b64;font-weight:700}
+#worker-portal-retorno{font-size:13px;text-align:right;margin-bottom:10px}
 </style></head><body><div class="screen"><header class="topbar"><img class="corporate" src="../../assets/eco-cocacola-oficial.png" alt="Logotipo oficial de Embotelladora de Colima, Coca-Cola y Cervecería de la Costa" width="520" height="130"><h1 class="title">Evaluación 360 ECO</h1></header><main>  <!-- Acceso independiente para trabajadores: enlace ?page=trabajadores. -->
   <section id="view-trabajadores" class="eco360-worker-view main-view">
+    <div id="worker-portal-retorno"><a href="../">Cambiar de nómina</a></div>
+    <div id="worker-portal-cargando" class="eco360-worker-card" role="status" aria-live="polite">
+      <h2>Preparando tu evaluación de líder</h2>
+      <p id="worker-portal-estado">Consultando tu asignación y el cuestionario del ciclo…</p>
+    </div>
     <div id="worker-intro" class="eco360-worker-card">
       <h2>Consulta tu líder asignado</h2>
       <p class="eco360-worker-lead">Ingresa tu nómina para conocer automáticamente al líder que debes evaluar, según las asignaciones del ciclo registradas en Evaluación 360 ECO.</p>
@@ -361,6 +374,11 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   const html = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   function msg(id, texto, error) { const n=get(id); n.textContent=texto||''; n.className='eco360-worker-feedback'+(error?' error':''); }
+  function estadoPortal(texto,error) {
+    const panel=get('worker-portal-cargando'),mensaje=get('worker-portal-estado');
+    panel.hidden=false; mensaje.textContent=texto; mensaje.style.color=error?'#a31529':'#60748a';
+  }
+  function ocultarCargaPortal() { get('worker-portal-cargando').hidden=true; }
   function api(method,arg,yes,no) {
     const methods={obtenerFormularioTrabajadores360:"catalogo",obtenerAsignacionTrabajador360:"asignacion",verificarParticipacionTrabajador360:"verificar",guardarEvaluacionTrabajador360:"guardar"};
     const action=methods[method];
@@ -393,16 +411,18 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     const n=get('worker-nomina').value.trim();
     if(!/^\d{1,12}$/.test(n)){msg('worker-intro-status','Escribe una nómina válida.',true);return;}
     s.lider=null;s.nominaConsultada='';get('worker-selected').hidden=true;
-    setBusy(true);msg('worker-intro-status','Consultando la base de trabajadores…');
+    setBusy(true);msg('worker-intro-status','Consultando la asignación…');estadoPortal('Identificando al líder que debes evaluar…');
     api('obtenerAsignacionTrabajador360',{nominaTrabajador:n,cicloId:s.datos.cicloId},function(r) {
       setBusy(false);
-      if(!r||!r.lider||!r.lider.nomina){msg('worker-intro-status','No se pudo identificar un líder. Comunícate con RH.',true);return;}
+      if(!r||!r.lider||!r.lider.nomina){msg('worker-intro-status','No se pudo identificar un líder. Comunícate con RH.',true);estadoPortal('No encontramos un líder asignado para este ciclo. Comunícate con Recursos Humanos.',true);return;}
       s.lider=r.lider;s.nominaConsultada=n;
       get('worker-selected').innerHTML='<strong>'+html(r.lider.nombre)+'</strong><span>Nómina '+html(r.lider.nomina)+' · '+html(r.lider.puesto||'Sin puesto')+(r.lider.area?' · '+html(r.lider.area):'')+'</span>';
       get('worker-selected').hidden=false;
       msg('worker-intro-status','Líder asignado ('+(r.tipo==='jerarquico'?'jerárquico':'directo')+').');
       refreshStart();
-    },function(err){setBusy(false);msg('worker-intro-status',err.message||'No fue posible consultar la asignación.',true);});
+      // La nómina se ingresó en el portal: no solicitar otro botón.
+      start();
+    },function(err){setBusy(false);msg('worker-intro-status',err.message||'No fue posible consultar la asignación.',true);estadoPortal(err.message||'No fue posible consultar la asignación. Comunícate con RH.',true);});
   }
   function start() {
     if (s.ocupado || !s.datos || !s.lider || s.nominaConsultada!==get('worker-nomina').value.trim()) return;
@@ -412,17 +432,25 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     const n=escrita.replace(/^0+(?=\d)/,'');
     get('worker-nomina').value=n;
     s.nomina=n;
-    setBusy(true);msg('worker-intro-status','Comprobando participación…');
+    setBusy(true);msg('worker-intro-status','Comprobando participación…');estadoPortal('Verificando si ya realizaste esta evaluación…');
     api('verificarParticipacionTrabajador360',{nominaTrabajador:n,nominaLider:s.lider.nomina,cicloId:s.datos.cicloId},function(r) {
       setBusy(false);msg('worker-intro-status','');
-      if (!r || r.verificacion !== 'ECO360_BLOQUEO_20261106' || typeof r.respondida !== 'boolean') {msg('worker-intro-status','No se pudo confirmar tu participación. Actualiza el servicio de Evaluación 360 para continuar.',true);return;}
-      if (r.respondida) {msg('worker-intro-status','Ya realizaste la evaluación de un líder en este ciclo. Tu evaluación está concluida y no puede repetirse.',true);return;}
+      if (!r || r.verificacion !== 'ECO360_BLOQUEO_20261106' || typeof r.respondida !== 'boolean') {msg('worker-intro-status','No se pudo confirmar tu participación. Actualiza el servicio de Evaluación 360 para continuar.',true);estadoPortal('No se pudo comprobar tu participación en este ciclo. Revisa el servicio de Evaluación 360.',true);return;}
+      if (r.respondida) {
+        get('worker-intro').hidden=true;
+        get('worker-questionnaire').hidden=true;
+        get('worker-finished').hidden=false;
+        get('worker-finished-title').textContent='Evaluación ya registrada';
+        get('worker-finished-message').textContent='Ya realizaste la evaluación de tu líder en este ciclo. No es necesario repetirla.';
+        ocultarCargaPortal();
+        return;
+      }
       loadDraft();
       const primeraPendiente=s.respuestas.findIndex(v=>v===null);
       s.indice=primeraPendiente<0?19:Math.floor(primeraPendiente/3);
       get('worker-intro').hidden=true;get('worker-finished').hidden=true;get('worker-questionnaire').hidden=false;
-      renderQuestion();window.scrollTo(0,0);
-    },function(err) {setBusy(false);msg('worker-intro-status',err.message,true);});
+      renderQuestion();ocultarCargaPortal();window.scrollTo(0,0);
+    },function(err) {setBusy(false);msg('worker-intro-status',err.message,true);estadoPortal(err.message||'No fue posible verificar tu participación.',true);});
   }
   function updateWorkerProgress() {
     const done=s.respuestas.filter(v=>v!==null).length;
@@ -499,18 +527,26 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   });
   get('worker-back').addEventListener('click',function(){if(s.ocupado||s.indice===0)return;s.indice--;renderQuestion();window.scrollTo(0,0);});
   get('worker-next').addEventListener('click',next);
-  msg('worker-intro-status','Cargando cuestionario oficial…');
+  // La identificación se realiza una sola vez en el portal de GitHub.
+  const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim().replace(/^0+(?=\d)/,'');
+  if(!/^\d{1,12}$/.test(nominaPortal)){
+    window.location.replace('../');
+    return;
+  }
+  get('worker-nomina').value=nominaPortal;
+  estadoPortal('Cargando el cuestionario de tu líder…');
   api('obtenerFormularioTrabajadores360',undefined,function(data) {
     if (!data||!Array.isArray(data.preguntas)||data.preguntas.length!==60||
         data.preguntas.some((q,i)=>i%3!==0&&String(q.numeroComportamiento)!==String(data.preguntas[i-(i%3)].numeroComportamiento))) {
-      msg('worker-intro-status','El catálogo o los 20 grupos de tres conductas no se recibieron correctamente.',true);return;
+      msg('worker-intro-status','El cuestionario de 60 conductas no se recibió correctamente.',true);
+      estadoPortal('No fue posible cargar el cuestionario oficial. No se ha guardado ninguna respuesta.',true);
+      return;
     }
     CICLO_APP=String(data.cicloId);s.datos=data;msg('worker-intro-status','');refreshStart();
-    const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim();
-    if(/^\d{1,12}$/.test(nominaPortal)){
-      get('worker-nomina').value=nominaPortal;
-      refreshStart();consultarLider();
-    }
-  },function(err){msg('worker-intro-status','No se pudo cargar la evaluación: '+err.message,true);});
+    consultarLider(); // Consultar → verificar participación → presentar preguntas, sin segundo clic.
+  },function(err){
+    msg('worker-intro-status','No se pudo cargar la evaluación: '+err.message,true);
+    estadoPortal('No se pudo cargar el cuestionario: '+(err.message||String(err)),true);
+  });
 })();
 </script></body></html>

@@ -74,6 +74,16 @@ const form=document.getElementById('acceso'),nomina=document.getElementById('nom
 let busy=false;
 const setStatus=(message,type='')=>{status.textContent=message;status.dataset.tipo=type};
 const espera=document.getElementById('eco360-espera');
+// Transferencia efímera entre páginas: no evita validaciones del servidor al guardar.
+const ECO360_HANDOFF_PREFIX='eco360:handoff:';
+function entregarUnaVez(tipo,id,ciclo,data){
+ try{
+  const raw=JSON.stringify({id:String(id).replace(/^0+(?=\d)/,''),ciclo:String(ciclo||''),ts:Date.now(),data});
+  if(raw.length>450000) return;
+  sessionStorage.setItem(ECO360_HANDOFF_PREFIX+tipo,raw);
+ }catch(_){}
+}
+
 function consultarApi(accion,id,cicloId){
  return new Promise((resolve,reject)=>{
   if(!window.crypto||!crypto.getRandomValues)return reject(new Error('Este navegador no permite completar la consulta.'));
@@ -110,28 +120,39 @@ form.addEventListener('submit',async event=>{
   }
   // El catálogo 360 no acredita por sí solo que haya asignaciones de liderazgo.
   // Si esta nómina no tiene una relación de trabajador válida, usa su ruta 360.
-  const asignacion=await consultarApi('asignacion',id,data.cicloId);
-  if(asignacion && asignacion.ok===false &&
-     /no aparece en las asignaciones del ciclo/i.test(String(asignacion.error||''))){
-    window.location.assign('./lideres/');
-    return;
-  }
-  if(!asignacion || asignacion.ok!==true || !asignacion.data || !asignacion.data.lider){
+  // Las dos consultas son independientes: ejecutarlas en paralelo evita sumar latencias.
+  const [asignacion,evaluacion]=await Promise.all([
+    consultarApi('asignacion',id,data.cicloId),
+    consultarApi('lider_evaluacion',id,data.cicloId)
+  ]);
+  const sinAsignacion=asignacion && asignacion.ok===false &&
+    /no aparece en las asignaciones del ciclo/i.test(String(asignacion.error||''));
+  const tieneAsignacion=asignacion && asignacion.ok===true &&
+    asignacion.data && asignacion.data.lider && asignacion.data.lider.nomina;
+  if(!sinAsignacion && !tieneAsignacion){
     throw new Error(asignacion && asignacion.error
       ? String(asignacion.error)
       : 'No fue posible comprobar tu asignación. Contacta a RH.');
   }
-  // Ambas bases contienen esta nómina. Decidir por asignaciones 360 de
-  // pares/colaboradores; la simple relación con su jefe no es criterio de liderazgo.
-  const evaluacion=await consultarApi('lider_evaluacion',id,data.cicloId);
   const personas=evaluacion && evaluacion.ok===true && evaluacion.data && evaluacion.data.personas;
   if(!personas || !Array.isArray(personas.pares) || !Array.isArray(personas.colaboradores)){
     throw new Error(evaluacion && evaluacion.error
       ? String(evaluacion.error)
       : 'No fue posible comprobar tus asignaciones 360. Contacta a RH.');
   }
-  const tieneEvaluacionesDeLider=personas.pares.length>0 || personas.colaboradores.length>0;
-  window.location.assign(tieneEvaluacionesDeLider?'./lideres/':'./trabajadores/');
+  // Una relación exclusiva con el jefe no implica liderazgo.
+  const esLider=personas.pares.length>0 || personas.colaboradores.length>0;
+  if(esLider || sinAsignacion){
+    if(!evaluacion.data.evaluador ||
+       String(evaluacion.data.evaluador.nomina).replace(/^0+(?=\d)/,'')!==id.replace(/^0+(?=\d)/,'') ||
+       !Array.isArray(evaluacion.data.preguntas) || evaluacion.data.preguntas.length!==60)
+      throw new Error('La evaluación recibida está incompleta. Contacta a RH.');
+    entregarUnaVez('lider',id,data.cicloId,evaluacion.data);
+    window.location.assign('./lideres/');
+    return;
+  }
+  entregarUnaVez('trabajador',id,data.cicloId,asignacion.data);
+  window.location.assign('./trabajadores/');
  }catch(error){espera.hidden=true;setStatus(error&&error.message?error.message:'No fue posible consultar tu perfil.','error')}
  finally{busy=false;btn.disabled=false;}
 });

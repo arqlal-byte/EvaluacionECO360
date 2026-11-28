@@ -109,6 +109,40 @@ form.addEventListener('submit',async event=>{
  if(!/^\d{1,12}$/.test(id)){setStatus('Escribe tu nómina usando solamente números.','error');nomina.focus();return;}
  busy=true;btn.disabled=true;setStatus('');espera.hidden=false;
  try{
+  // Acceso rápido 0.5.14: identificar la ruta sin cargar aún las 60 preguntas.
+  // Si el despliegue no reconoce esta acción, conserva el acceso anterior.
+  let rapido=null;
+  try{
+    const respuesta=await consultarApi('entrada_rapida',id);
+    if(respuesta&&respuesta.ok===true&&respuesta.data) rapido=respuesta.data;
+    else if(!respuesta||!(/Operación de lectura no permitida/i.test(String(respuesta.error||''))))
+      throw new Error(respuesta&&respuesta.error||'No fue posible identificar tu evaluación.');
+  }catch(err){
+    if(!(/Operación de lectura no permitida/i.test(String(err&&err.message||'')))) throw err;
+  }
+  if(rapido){
+    const canon=id.replace(/^0+(?=\d)/,'');
+    const ciclo=String(rapido.cicloId||'');
+    if(!/^\d{4}$/.test(ciclo)) throw new Error('El ciclo de evaluación no es válido.');
+    sessionStorage.setItem('eco360:nomina',canon);
+    sessionStorage.setItem('eco360:ciclo',ciclo);
+    if(rapido.tipo==='trabajador'){
+      if(!rapido.asignacion||!rapido.asignacion.lider||
+         !rapido.asignacion.lider.nomina||
+         String(rapido.asignacion.nominaTrabajador||'').replace(/^0+(?=\d)/,'')!==canon)
+        throw new Error('La asignación recibida está incompleta.');
+      entregarUnaVez('trabajador',canon,ciclo,rapido.asignacion);
+      window.location.assign('./trabajadores/');
+      return;
+    }
+    if(rapido.tipo==='lider'){
+      // La página de líderes conserva su propia carga de respuestas/borradores.
+      window.location.assign('./lideres/');
+      return;
+    }
+    throw new Error('No se pudo identificar el tipo de evaluación.');
+  }
+  // Compatibilidad con el backend 0.5.13.
   // Una solicitud al backend 0.5.13 entrega tipo y cuestionario.
   // Compatibilidad: si el servidor todavía no contiene la acción, utilizar
   // el flujo anterior sin perder acceso a las evaluaciones.

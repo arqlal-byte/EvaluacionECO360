@@ -1073,9 +1073,10 @@ const ECO360_AVATAR_UI=(function(){
     if (loginConsultaTemporizador) clearTimeout(loginConsultaTemporizador);
     loginConsultaTemporizador = null;
     status('login-status', 'Consultando tus asignaciones…'); toggleBusy(true);
-    api('obtenerEvaluacion', nomina, function (data) {
+    const mostrar = function (data) {
       toggleBusy(false);
-      if (!data || !data.evaluador || String(data.evaluador.nomina) !== nomina ||
+      if (!data || !data.evaluador ||
+          String(data.evaluador.nomina).replace(/^0+(?=\d)/,'')!==nomina.replace(/^0+(?=\d)/,'') ||
           !Array.isArray(data.preguntas) || data.preguntas.length !== 60) {
         status('login-status', 'El servidor regresó información incompleta. No se ha guardado nada.', 'error');
         $('eco360-portal-cargando').classList.add('eco360-loading-error'); $('eco360-portal-estado').textContent='No pudimos cargar tu Evaluación 360. El servidor devolvió información incompleta; no se ha guardado nada.'; return;
@@ -1087,8 +1088,31 @@ const ECO360_AVATAR_UI=(function(){
       state.idx = primeraPendiente === undefined ? 59 : primeraPendiente;
       renderApp(); showScreen('evaluation');
       $('eco360-portal-cargando').hidden=true;
-    }, function (err) { toggleBusy(false); status('login-status', err.message || String(err), 'error');
-      $('eco360-portal-cargando').classList.add('eco360-loading-error'); $('eco360-portal-estado').textContent='No se pudo cargar tu Evaluación 360: '+(err.message || String(err)); });
+    };
+    const fallo = function (err) { toggleBusy(false); status('login-status', err.message || String(err), 'error');
+      $('eco360-portal-cargando').classList.add('eco360-loading-error'); $('eco360-portal-estado').textContent='No se pudo cargar tu Evaluación 360: '+(err.message || String(err)); };
+    // Reutilizar una única vez los datos recién obtenidos por el portal.
+    // Si falta la transferencia, consultar al servidor como antes.
+    let preparado=null;
+    try{
+      const k='eco360:handoff:lider';
+      const raw=sessionStorage.getItem(k);
+      sessionStorage.removeItem(k);
+      if(raw){
+        const tmp=JSON.parse(raw);
+        const idValido=String(tmp.id||'').replace(/^0+(?=\d)/,'')===nomina.replace(/^0+(?=\d)/,'');
+        const ciclo=String(sessionStorage.getItem('eco360:ciclo')||'');
+        if(idValido && ciclo && String(tmp.ciclo)===ciclo &&
+           Date.now()-Number(tmp.ts)>=0 && Date.now()-Number(tmp.ts)<60000 &&
+           tmp.data && tmp.data.evaluador &&
+           String(tmp.data.evaluador.nomina).replace(/^0+(?=\d)/,'')===nomina.replace(/^0+(?=\d)/,'') &&
+           Array.isArray(tmp.data.preguntas) && tmp.data.preguntas.length===60){
+          preparado=tmp.data;
+        }
+      }
+    }catch(_){}
+    if(preparado) mostrar(preparado);
+    else api('obtenerEvaluacion', nomina, mostrar, fallo);
   }
   function seleccionarLogin(event) {
     const boton = event.target.closest('button[data-login-select]');

@@ -22,6 +22,9 @@ p{line-height:1.55;margin:0 0 18px;color:#52677d;font-size:14px}
 label{display:block;font-size:13px;font-weight:700;margin:16px 0 7px;color:#193c59}
 input{display:block;width:100%;padding:13px;border:1px solid #aabacc;border-radius:10px;background:#fff;color:#132c45;font-size:17px;min-height:47px}
 input:focus-visible,button:focus-visible{outline:3px solid #80b4e4;outline-offset:2px}
+input.eco360-demo-disabled:disabled{background:#f2f5f8;border-color:#c5d0db;color:#718396;cursor:not-allowed;opacity:1}
+input.eco360-demo-disabled::placeholder{color:#8999a9;opacity:1}
+.eco360-demo-hint{display:block;margin-top:7px;font-size:12px;line-height:1.45;color:#667c90}
 button{display:block;width:100%;border:0;border-radius:11px;background:var(--navy);color:#fff;font-size:16px;font-weight:700;padding:14px;min-height:49px;cursor:pointer;margin-top:22px}
 button:disabled{opacity:.57;cursor:wait}
 #estado{min-height:25px;margin:15px 0 0;font-weight:650;font-size:14px;line-height:1.5}
@@ -43,12 +46,15 @@ button:disabled{opacity:.57;cursor:wait}
 <form id="acceso" novalidate>
 <label for="nomina">Número de nómina</label>
 <input id="nomina" name="nomina" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" autocomplete="username" required>
+<label for="contrasena-demo">Contraseña</label>
+<input id="contrasena-demo" class="eco360-demo-disabled" type="text" placeholder="Fecha de nacimiento" autocomplete="off" aria-describedby="contrasena-demo-ayuda" disabled>
+<span id="contrasena-demo-ayuda" class="eco360-demo-hint">Próximamente · Campo deshabilitado durante las pruebas.</span>
 <button type="submit" id="continuar">Consultar mi evaluación</button>
 <p id="estado" role="status" aria-live="polite"></p>
 </form>
 <div class="note">El tipo de evaluación se determina en el servidor. El acceso de administración permanece separado en Google Apps Script.</div>
 </section>
-<p class="meta">Vista de pruebas del portal único · Ciclo 2027 · Sin contraseña.</p>
+<p class="meta">Vista de pruebas del portal único · Ciclo 2027 · Acceso temporal solo con nómina.</p>
 </main>
 <script>
 /* Portal único en rama de prueba.

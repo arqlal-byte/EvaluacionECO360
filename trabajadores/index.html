@@ -599,7 +599,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     sessionStorage.removeItem(k);
     if(raw){
       const tmp=JSON.parse(raw);
-      if(String(tmp.id||'').replace(/^0+(?=\\d)/,'')===nominaPortal &&
+      if(String(tmp.id||'').replace(/^0+(?=\d)/,'')===nominaPortal &&
          String(tmp.ciclo)===String(sessionStorage.getItem('eco360:ciclo')||'') &&
          Date.now()-Number(tmp.ts)>=0 && Date.now()-Number(tmp.ts)<60000 &&
          tmp.data && Array.isArray(tmp.data.preguntas) && tmp.data.preguntas.length===60)

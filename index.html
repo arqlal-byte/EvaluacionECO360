@@ -109,6 +109,46 @@ form.addEventListener('submit',async event=>{
  if(!/^\d{1,12}$/.test(id)){setStatus('Escribe tu nómina usando solamente números.','error');nomina.focus();return;}
  busy=true;btn.disabled=true;setStatus('');espera.hidden=false;
  try{
+  // Una solicitud al backend 0.5.13 entrega tipo y cuestionario.
+  // Compatibilidad: si el servidor todavía no contiene la acción, utilizar
+  // el flujo anterior sin perder acceso a las evaluaciones.
+  let entrada=null;
+  try{
+    const primera=await consultarApi('entrada',id);
+    if(primera&&primera.ok===true&&primera.data) entrada=primera.data;
+    else if(!primera||!primera.error||!(/Operación de lectura no permitida/i.test(String(primera.error))))
+      throw new Error(primera&&primera.error||'No fue posible consultar tu evaluación.');
+  }catch(err){
+    if(!(/Operación de lectura no permitida/i.test(String(err&&err.message)))) throw err;
+  }
+  if(entrada){
+    const ciclo=String(entrada.cicloId||'');
+    if(!/^\\d{4}$/.test(ciclo)) throw new Error('El ciclo de evaluación no es válido.');
+    const nCanon=id.replace(/^0+(?=\\d)/,'');
+    sessionStorage.setItem('eco360:nomina',nCanon);
+    sessionStorage.setItem('eco360:ciclo',ciclo);
+    if(entrada.tipo==='lider'){
+      const evaluacion=entrada.evaluacion;
+      if(!evaluacion||!evaluacion.evaluador||
+         String(evaluacion.evaluador.nomina).replace(/^0+(?=\\d)/,'')!==nCanon||
+         !Array.isArray(evaluacion.preguntas)||evaluacion.preguntas.length!==60)
+        throw new Error('La evaluación recibida está incompleta.');
+      entregarUnaVez('lider',nCanon,ciclo,evaluacion);
+      window.location.assign('./lideres/');
+      return;
+    }
+    if(entrada.tipo==='trabajador'){
+      if(!entrada.formulario||String(entrada.formulario.cicloId)!==ciclo||
+         !Array.isArray(entrada.formulario.preguntas)||entrada.formulario.preguntas.length!==60||
+         !entrada.asignacion||!entrada.asignacion.lider||!entrada.asignacion.lider.nomina)
+        throw new Error('El formulario recibido está incompleto.');
+      entregarUnaVez('trabajador',nCanon,ciclo,entrada.asignacion);
+      entregarUnaVez('formulario',nCanon,ciclo,entrada.formulario);
+      window.location.assign('./trabajadores/');
+      return;
+    }
+    throw new Error('No se pudo identificar el tipo de evaluación.');
+  }
   const reply=await consultarApi('perfil',id);
   const data=reply&&reply.ok===true?reply.data:null;
   if(!data||!['lider','trabajador'].includes(data.tipo))throw new Error('No se pudo identificar tu perfil. Contacta a Recursos Humanos.');

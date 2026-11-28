@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Evaluación de Líderes ECO",
-  "short_name": "Evaluación ECO",
-  "description": "Acceso móvil para colaboradores a la Evaluación de Líderes ECO.",
+  "name": "Portal Único Evaluación 360 ECO",
+  "short_name": "Evaluación 360 ECO",
+  "description": "Portal de acceso a las evaluaciones de líderes y de trabajadores del Ecosistema ECO.",
   "lang": "es-MX",
   "start_url": "./",
   "scope": "./",

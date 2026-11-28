@@ -518,7 +518,7 @@ min-height:115px;
 @media(max-width:700px){.eco360-evidencia-auto{margin-top:10px;padding:13px 11px}
   .eco360-evidencia-auto textarea{font-size:16px;min-height:140px}}
 </style>
-</head>
+<style>/* Entrada directa en pruebas: conservar nodos del login para compatibilidad, sin mostrarlos. */\n#view-login{display:none!important}\n#eco360-portal-cargando[hidden]{display:none!important}\n#eco360-portal-cargando{max-width:620px;margin:26px auto;padding:25px;background:#fff;border:1px solid #d9e2ed;border-radius:14px;box-shadow:0 5px 18px #102f5210}\n#eco360-portal-cargando h2{margin:0 0 10px;color:#102f52;font-size:21px}\n#eco360-portal-cargando p{line-height:1.5;margin:8px 0 15px;color:#3b536b}\n#eco360-portal-cargando a{color:#123c65;font-weight:700}\n</style></head>
 <body class="">
 <main class="screen">
   <header class="topbar">
@@ -526,7 +526,12 @@ min-height:115px;
     <h1 class="title" id="main-title">Evaluación 360 ECO</h1>
   </header>
 
-  <!-- Entrada por nómina y selección de persona. -->
+  <section id="eco360-portal-cargando" role="status" aria-live="polite">
+  <h2>Preparando tu Evaluación 360</h2>
+  <p id="eco360-portal-estado">Cargando las personas y perspectivas que te corresponden…</p>
+  <a href="../">Cambiar de nómina</a>
+</section>
+  <!-- Login heredado conservado únicamente para compatibilidad interna; oculto en GitHub. -->
   <section id="view-login" class="main-view">
     <div class="login-panel">
       <h2>Acceso a Evaluación 360</h2>
@@ -1060,15 +1065,15 @@ const ECO360_AVATAR_UI=(function(){
       toggleBusy(false);
       if (!data || !data.evaluador || String(data.evaluador.nomina) !== nomina ||
           !Array.isArray(data.preguntas) || data.preguntas.length !== 60) {
-        status('login-status', 'El servidor regresó información incompleta. No se ha guardado nada.', 'error'); return;
+        status('login-status', 'El servidor regresó información incompleta. No se ha guardado nada.', 'error');\n        $('eco360-portal-estado').textContent='No pudimos cargar tu Evaluación 360. El servidor devolvió información incompleta; no se ha guardado nada.'; return;
       }
       state.datos = data; state.idx = 0; cambiosPendientes = Object.create(null); loteEnVuelo = null;
       errorGuardadoParcial = false; loadDraft();
       const primeraPendiente = Array.from({length:60}, (_,i)=>i)
         .find(i => !questionDone(i) || faltaEvidenciaAuto(i));
       state.idx = primeraPendiente === undefined ? 59 : primeraPendiente;
-      renderApp(); showScreen('evaluation');
-    }, function (err) { toggleBusy(false); status('login-status', err.message || String(err), 'error'); });
+      renderApp(); showScreen('evaluation');\n      $('eco360-portal-cargando').hidden=true;
+    }, function (err) { toggleBusy(false); status('login-status', err.message || String(err), 'error');\n      $('eco360-portal-estado').textContent='No se pudo cargar tu Evaluación 360: '+(err.message || String(err)); });
   }
   function seleccionarLogin(event) {
     const boton = event.target.closest('button[data-login-select]');
@@ -1084,7 +1089,7 @@ const ECO360_AVATAR_UI=(function(){
     if (state.datos) clearDraft();
     state.datos = null; state.respuestas = {}; state.evidenciasAuto = Array(20).fill(''); state.idx = 0;
     limpiarBusquedaLogin();
-    $('login-form').reset(); status('login-status', ''); showScreen('login'); $('login-nomina').focus();
+    $('login-form').reset(); status('login-status', '');\n    sessionStorage.removeItem('eco360:nomina');\n    window.location.assign('../');
   }
 
   function ratingControls(p) {
@@ -1660,20 +1665,16 @@ const ECO360_AVATAR_UI=(function(){
   } else if (MODO_APP === 'trabajadores') {
     text('main-title', 'Evaluación de líderes ECO'); showScreen('trabajadores');
   } else {
-    showScreen('login');
-    const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim();
+    // El portal ya identificó la nómina: consultar directamente asignaciones 360.
+    // Se conserva la validación real del evaluador en obtenerEvaluacion (Apps Script).
+    showScreen('login'); // El formulario heredado está oculto con CSS.
+    const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim().replace(/^0+(?=\d)/,'');
     if (!/^\d{1,12}$/.test(nominaPortal)) {
       window.location.replace('../');
     } else {
       $('login-nomina').value=nominaPortal;
-      status('login-status','Consultando tu evaluación 360…');
-      api('buscarEvaluadorPorNomina',nominaPortal,function(persona){
-        if (!persona || String(persona.nomina)!==nominaPortal) {
-          status('login-status','La nómina no pertenece a un líder activo.','error');return;
-        }
-        loginCandidato=persona;
-        onLogin();
-      },function(err){status('login-status',err.message||String(err),'error');});
+      loginCandidato={nomina:nominaPortal};
+      onLogin();
     }
   }
 })();

@@ -29,12 +29,7 @@ button{display:block;width:100%;border:0;border-radius:11px;background:var(--nav
 button:disabled{opacity:.57;cursor:wait}
 #estado{min-height:25px;margin:15px 0 0;font-weight:650;font-size:14px;line-height:1.5}
 #estado[data-tipo="error"]{color:#a31529}
-#seleccion[hidden]{display:none!important}
-#seleccion{margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}
-#seleccion h3{font-size:18px;color:var(--navy);margin:0 0 9px}
-#seleccion p{margin:0 0 14px}
-#seleccion button{margin-top:10px}
-#seleccion .secundario{background:#eaf1f8;color:var(--navy);border:1px solid #c4d4e4}
+
 .meta{font-size:12px;margin:22px auto 0;max-width:480px;text-align:center;color:#667c90;line-height:1.5}
 .note{background:#eef5fa;border-radius:10px;padding:12px;margin-top:20px;color:#3c5870;font-size:12px;line-height:1.5}
 @media(max-width:450px){main{margin-top:14px}header{padding-top:10px}}
@@ -58,12 +53,6 @@ button:disabled{opacity:.57;cursor:wait}
 <button type="submit" id="continuar">Consultar mi evaluación</button>
 <p id="estado" role="status" aria-live="polite"></p>
 </form>
-<div id="seleccion" hidden aria-labelledby="seleccion-titulo">
-<h3 id="seleccion-titulo">Tienes dos evaluaciones disponibles</h3>
-<p>Selecciona la evaluación que deseas realizar.</p>
-<button id="ir-trabajadores" type="button">Evaluar a mi líder</button>
-<button id="ir-lideres" class="secundario" type="button">Ingresar a Evaluación 360</button>
-</div>
 <div class="note">El tipo de evaluación se determina en el servidor. El acceso de administración permanece separado en Google Apps Script.</div>
 </section>
 <p class="meta">Vista de pruebas del portal único · Ciclo 2027 · Acceso temporal solo con nómina.</p>
@@ -99,16 +88,11 @@ function consultarApi(accion,id,cicloId){
   document.head.append(script);
  });
 }
-const seleccion=document.getElementById('seleccion');
-const irTrabajadores=document.getElementById('ir-trabajadores');
-const irLideres=document.getElementById('ir-lideres');
-irTrabajadores.addEventListener('click',()=>window.location.assign('./trabajadores/'));
-irLideres.addEventListener('click',()=>window.location.assign('./lideres/'));
 form.addEventListener('submit',async event=>{
  event.preventDefault();if(busy)return;
  const id=nomina.value.trim();
  if(!/^\d{1,12}$/.test(id)){setStatus('Escribe tu nómina usando solamente números.','error');nomina.focus();return;}
- busy=true;btn.disabled=true;seleccion.hidden=true;setStatus('Consultando tus evaluaciones…');
+ busy=true;btn.disabled=true;setStatus('Consultando tus evaluaciones…');
  try{
   const reply=await consultarApi('perfil',id);
   const data=reply&&reply.ok===true?reply.data:null;
@@ -119,23 +103,30 @@ form.addEventListener('submit',async event=>{
     window.location.assign('./trabajadores/');
     return;
   }
-  // Quien figura en el catálogo 360 también puede tener evaluación de trabajador.
-  // La fotografía del ciclo es la única fuente de esa asignación: no inferir por puesto.
+  // El catálogo 360 no acredita por sí solo que haya asignaciones de liderazgo.
+  // Si esta nómina no tiene una relación de trabajador válida, usa su ruta 360.
   const asignacion=await consultarApi('asignacion',id,data.cicloId);
-  if(asignacion && asignacion.ok===true && asignacion.data && asignacion.data.lider){
-    form.hidden=true;
-    seleccion.hidden=false;
-    setStatus('');
-    return;
-  }
   if(asignacion && asignacion.ok===false &&
      /no aparece en las asignaciones del ciclo/i.test(String(asignacion.error||''))){
     window.location.assign('./lideres/');
     return;
   }
-  throw new Error(asignacion && asignacion.error
-    ? String(asignacion.error)
-    : 'No fue posible confirmar qué evaluaciones tienes asignadas. Intenta de nuevo o contacta a RH.');
+  if(!asignacion || asignacion.ok!==true || !asignacion.data || !asignacion.data.lider){
+    throw new Error(asignacion && asignacion.error
+      ? String(asignacion.error)
+      : 'No fue posible comprobar tu asignación. Contacta a RH.');
+  }
+  // Ambas bases contienen esta nómina. Decidir por asignaciones 360 de
+  // pares/colaboradores; la simple relación con su jefe no es criterio de liderazgo.
+  const evaluacion=await consultarApi('lider_evaluacion',id,data.cicloId);
+  const personas=evaluacion && evaluacion.ok===true && evaluacion.data && evaluacion.data.personas;
+  if(!personas || !Array.isArray(personas.pares) || !Array.isArray(personas.colaboradores)){
+    throw new Error(evaluacion && evaluacion.error
+      ? String(evaluacion.error)
+      : 'No fue posible comprobar tus asignaciones 360. Contacta a RH.');
+  }
+  const tieneEvaluacionesDeLider=personas.pares.length>0 || personas.colaboradores.length>0;
+  window.location.assign(tieneEvaluacionesDeLider?'./lideres/':'./trabajadores/');
  }catch(error){setStatus(error&&error.message?error.message:'No fue posible consultar tu perfil.','error')}
  finally{busy=false;btn.disabled=false;}
 });

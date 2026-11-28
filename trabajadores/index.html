@@ -578,7 +578,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     asignacionAnticipada.promise.catch(()=>{});
   }
   estadoPortal('Cargando el cuestionario de tu líder…');
-  api('obtenerFormularioTrabajadores360',undefined,function(data) {
+  const formularioListo=function(data){
     if (!data||!Array.isArray(data.preguntas)||data.preguntas.length!==60||
         data.preguntas.some((q,i)=>i%3!==0&&String(q.numeroComportamiento)!==String(data.preguntas[i-(i%3)].numeroComportamiento))) {
       msg('worker-intro-status','El cuestionario de 60 conductas no se recibió correctamente.',true);
@@ -586,10 +586,27 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
       return;
     }
     CICLO_APP=String(data.cicloId);s.datos=data;msg('worker-intro-status','');refreshStart();
-    consultarLider(); // Consultar → verificar participación → presentar preguntas, sin segundo clic.
-  },function(err){
+    consultarLider(); // Verificación de participación permanece obligatoria.
+  };
+  const formularioError=function(err){
     msg('worker-intro-status','No se pudo cargar la evaluación: '+err.message,true);
     estadoPortal('No se pudo cargar el cuestionario: '+(err.message||String(err)),true);
-  });
+  };
+  let anticipado=null;
+  try{
+    const k='eco360:handoff:formulario';
+    const raw=sessionStorage.getItem(k);
+    sessionStorage.removeItem(k);
+    if(raw){
+      const tmp=JSON.parse(raw);
+      if(String(tmp.id||'').replace(/^0+(?=\\d)/,'')===nominaPortal &&
+         String(tmp.ciclo)===String(sessionStorage.getItem('eco360:ciclo')||'') &&
+         Date.now()-Number(tmp.ts)>=0 && Date.now()-Number(tmp.ts)<60000 &&
+         tmp.data && Array.isArray(tmp.data.preguntas) && tmp.data.preguntas.length===60)
+        anticipado=tmp.data;
+    }
+  }catch(_){}
+  if(anticipado) formularioListo(anticipado);
+  else api('obtenerFormularioTrabajadores360',undefined,formularioListo,formularioError);
 })();
 </script></body></html>

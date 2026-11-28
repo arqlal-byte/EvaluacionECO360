@@ -607,6 +607,23 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     }
   }catch(_){}
   if(anticipado) formularioListo(anticipado);
-  else api('obtenerFormularioTrabajadores360',undefined,formularioListo,formularioError);
+  else {
+    // Diccionario oficial versionado: no leer toda la lista de líderes ni
+    // las preguntas desde Apps Script en cada acceso. Si falla, usar la API.
+    const ciclo=String(sessionStorage.getItem('eco360:ciclo')||'');
+    const respaldo=()=>api('obtenerFormularioTrabajadores360',undefined,formularioListo,formularioError);
+    if(ciclo!=='2027'||typeof fetch!=='function') respaldo();
+    else fetch('../datos/preguntas-2027.json',{cache:'force-cache',credentials:'omit'})
+      .then(r=>{if(!r.ok)throw new Error('Diccionario no disponible.');return r.json();})
+      .then(data=>{
+        if(String(data.cicloId)!==ciclo||data.fuente!=='11_Diccionario_Conductas'||
+           !Array.isArray(data.preguntas)||data.preguntas.length!==60||
+           data.preguntas.some((q,i)=>q.codigo!=='B'+String(i+1).padStart(2,'0')||
+             !q.texto||q.numeroComportamiento!==Math.floor(i/3)+1))
+          throw new Error('El diccionario local no corresponde al ciclo.');
+        formularioListo(data);
+      })
+      .catch(()=>respaldo());
+  }
 })();
 </script></body></html>

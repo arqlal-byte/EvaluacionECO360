@@ -74,6 +74,9 @@ const form=document.getElementById('acceso'),nomina=document.getElementById('nom
 let busy=false;
 const setStatus=(message,type='')=>{status.textContent=message;status.dataset.tipo=type};
 const espera=document.getElementById('eco360-espera');
+// Activar solo después de confirmar que Apps Script publica 0.5.14.
+// Evita agregar una consulta fallida y empeorar los tiempos del 0.5.13.
+const ECO360_ENTRADA_RAPIDA_ACTIVA=false;
 // Transferencia efímera entre páginas: no evita validaciones del servidor al guardar.
 const ECO360_HANDOFF_PREFIX='eco360:handoff:';
 function entregarUnaVez(tipo,id,ciclo,data){
@@ -113,7 +116,9 @@ form.addEventListener('submit',async event=>{
   // Si el despliegue no reconoce esta acción, conserva el acceso anterior.
   let rapido=null;
   try{
-    const respuesta=await consultarApi('entrada_rapida',id);
+    const respuesta=ECO360_ENTRADA_RAPIDA_ACTIVA
+      ? await consultarApi('entrada_rapida',id)
+      : {ok:false,error:'Operación de lectura no permitida.'};
     if(respuesta&&respuesta.ok===true&&respuesta.data) rapido=respuesta.data;
     else if(!respuesta||!(/Operación de lectura no permitida/i.test(String(respuesta.error||''))))
       throw new Error(respuesta&&respuesta.error||'No fue posible identificar tu evaluación.');

@@ -419,7 +419,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     if(!/^\d{1,12}$/.test(n)){msg('worker-intro-status','Escribe una nómina válida.',true);return;}
     s.lider=null;s.nominaConsultada='';get('worker-selected').hidden=true;
     setBusy(true);msg('worker-intro-status','Consultando la asignación…');estadoPortal('Identificando al líder que debes evaluar…');
-    api('obtenerAsignacionTrabajador360',{nominaTrabajador:n,cicloId:s.datos.cicloId},function(r) {
+    const asignacionLista=function(r) {
       setBusy(false);
       if(!r||!r.lider||!r.lider.nomina){msg('worker-intro-status','No se pudo identificar un líder. Comunícate con RH.',true);estadoPortal('No encontramos un líder asignado para este ciclo. Comunícate con Recursos Humanos.',true);return;}
       s.lider=r.lider;s.nominaConsultada=n;
@@ -429,7 +429,23 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
       refreshStart();
       // La nómina se ingresó en el portal: no solicitar otro botón.
       start();
-    },function(err){setBusy(false);msg('worker-intro-status',err.message||'No fue posible consultar la asignación.',true);estadoPortal(err.message||'No fue posible consultar la asignación. Comunícate con RH.',true);});
+    };
+    const asignacionError=function(err){setBusy(false);msg('worker-intro-status',err.message||'No fue posible consultar la asignación.',true);estadoPortal(err.message||'No fue posible consultar la asignación. Comunícate con RH.',true);};
+    let preparada=null;
+    try{
+      const k='eco360:handoff:trabajador';
+      const raw=sessionStorage.getItem(k);
+      sessionStorage.removeItem(k);
+      if(raw){
+        const tmp=JSON.parse(raw);
+        if(String(tmp.id||'').replace(/^0+(?=\d)/,'')===n.replace(/^0+(?=\d)/,'') &&
+           String(tmp.ciclo)===String(s.datos.cicloId) &&
+           Date.now()-Number(tmp.ts)>=0 && Date.now()-Number(tmp.ts)<60000 &&
+           tmp.data && tmp.data.lider && tmp.data.lider.nomina) preparada=tmp.data;
+      }
+    }catch(_){}
+    if(preparada) asignacionLista(preparada);
+    else api('obtenerAsignacionTrabajador360',{nominaTrabajador:n,cicloId:s.datos.cicloId},asignacionLista,asignacionError);
   }
   function start() {
     if (s.ocupado || !s.datos || !s.lider || s.nominaConsultada!==get('worker-nomina').value.trim()) return;

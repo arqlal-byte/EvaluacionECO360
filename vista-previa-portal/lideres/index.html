@@ -518,7 +518,14 @@ min-height:115px;
 @media(max-width:700px){.eco360-evidencia-auto{margin-top:10px;padding:13px 11px}
   .eco360-evidencia-auto textarea{font-size:16px;min-height:140px}}
 </style>
-<style>/* Entrada directa en pruebas: conservar nodos del login para compatibilidad, sin mostrarlos. */\n#view-login{display:none!important}\n#eco360-portal-cargando[hidden]{display:none!important}\n#eco360-portal-cargando{max-width:620px;margin:26px auto;padding:25px;background:#fff;border:1px solid #d9e2ed;border-radius:14px;box-shadow:0 5px 18px #102f5210}\n#eco360-portal-cargando h2{margin:0 0 10px;color:#102f52;font-size:21px}\n#eco360-portal-cargando p{line-height:1.5;margin:8px 0 15px;color:#3b536b}\n#eco360-portal-cargando a{color:#123c65;font-weight:700}\n</style></head>
+<style>/* Entrada directa en pruebas: conservar nodos del login para compatibilidad, sin mostrarlos. */
+#view-login{display:none!important}
+#eco360-portal-cargando[hidden]{display:none!important}
+#eco360-portal-cargando{max-width:620px;margin:26px auto;padding:25px;background:#fff;border:1px solid #d9e2ed;border-radius:14px;box-shadow:0 5px 18px #102f5210}
+#eco360-portal-cargando h2{margin:0 0 10px;color:#102f52;font-size:21px}
+#eco360-portal-cargando p{line-height:1.5;margin:8px 0 15px;color:#3b536b}
+#eco360-portal-cargando a{color:#123c65;font-weight:700}
+</style></head>
 <body class="">
 <main class="screen">
   <header class="topbar">
@@ -1065,15 +1072,18 @@ const ECO360_AVATAR_UI=(function(){
       toggleBusy(false);
       if (!data || !data.evaluador || String(data.evaluador.nomina) !== nomina ||
           !Array.isArray(data.preguntas) || data.preguntas.length !== 60) {
-        status('login-status', 'El servidor regresó información incompleta. No se ha guardado nada.', 'error');\n        $('eco360-portal-estado').textContent='No pudimos cargar tu Evaluación 360. El servidor devolvió información incompleta; no se ha guardado nada.'; return;
+        status('login-status', 'El servidor regresó información incompleta. No se ha guardado nada.', 'error');
+        $('eco360-portal-estado').textContent='No pudimos cargar tu Evaluación 360. El servidor devolvió información incompleta; no se ha guardado nada.'; return;
       }
       state.datos = data; state.idx = 0; cambiosPendientes = Object.create(null); loteEnVuelo = null;
       errorGuardadoParcial = false; loadDraft();
       const primeraPendiente = Array.from({length:60}, (_,i)=>i)
         .find(i => !questionDone(i) || faltaEvidenciaAuto(i));
       state.idx = primeraPendiente === undefined ? 59 : primeraPendiente;
-      renderApp(); showScreen('evaluation');\n      $('eco360-portal-cargando').hidden=true;
-    }, function (err) { toggleBusy(false); status('login-status', err.message || String(err), 'error');\n      $('eco360-portal-estado').textContent='No se pudo cargar tu Evaluación 360: '+(err.message || String(err)); });
+      renderApp(); showScreen('evaluation');
+      $('eco360-portal-cargando').hidden=true;
+    }, function (err) { toggleBusy(false); status('login-status', err.message || String(err), 'error');
+      $('eco360-portal-estado').textContent='No se pudo cargar tu Evaluación 360: '+(err.message || String(err)); });
   }
   function seleccionarLogin(event) {
     const boton = event.target.closest('button[data-login-select]');
@@ -1089,7 +1099,9 @@ const ECO360_AVATAR_UI=(function(){
     if (state.datos) clearDraft();
     state.datos = null; state.respuestas = {}; state.evidenciasAuto = Array(20).fill(''); state.idx = 0;
     limpiarBusquedaLogin();
-    $('login-form').reset(); status('login-status', '');\n    sessionStorage.removeItem('eco360:nomina');\n    window.location.assign('../');
+    $('login-form').reset(); status('login-status', '');
+    sessionStorage.removeItem('eco360:nomina');
+    window.location.assign('../');
   }
 
   function ratingControls(p) {

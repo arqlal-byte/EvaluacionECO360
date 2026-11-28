@@ -123,14 +123,14 @@ form.addEventListener('submit',async event=>{
   }
   if(entrada){
     const ciclo=String(entrada.cicloId||'');
-    if(!/^\\d{4}$/.test(ciclo)) throw new Error('El ciclo de evaluación no es válido.');
-    const nCanon=id.replace(/^0+(?=\\d)/,'');
+    if(!/^\d{4}$/.test(ciclo)) throw new Error('El ciclo de evaluación no es válido.');
+    const nCanon=id.replace(/^0+(?=\d)/,'');
     sessionStorage.setItem('eco360:nomina',nCanon);
     sessionStorage.setItem('eco360:ciclo',ciclo);
     if(entrada.tipo==='lider'){
       const evaluacion=entrada.evaluacion;
       if(!evaluacion||!evaluacion.evaluador||
-         String(evaluacion.evaluador.nomina).replace(/^0+(?=\\d)/,'')!==nCanon||
+         String(evaluacion.evaluador.nomina).replace(/^0+(?=\d)/,'')!==nCanon||
          !Array.isArray(evaluacion.preguntas)||evaluacion.preguntas.length!==60)
         throw new Error('La evaluación recibida está incompleta.');
       entregarUnaVez('lider',nCanon,ciclo,evaluacion);

@@ -271,19 +271,17 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
 </style></head><body><div class="screen"><header class="topbar"><img class="corporate" src="../assets/eco-cocacola-oficial.png" alt="Logotipo oficial de Embotelladora de Colima, Coca-Cola y Cervecería de la Costa" width="520" height="130"><h1 class="title">Evaluación 360 ECO</h1></header><main>  <!-- Acceso independiente para trabajadores: enlace ?page=trabajadores. -->
   <section id="view-trabajadores" class="eco360-worker-view main-view">
     <div id="worker-intro" class="eco360-worker-card">
-      <h2>Selecciona al líder</h2>
-      <p class="eco360-worker-lead">Selecciona al líder que deseas evaluar y responde las 60 conductas del cuestionario oficial.</p>
+      <h2>Consulta tu líder asignado</h2>
+      <p class="eco360-worker-lead">Ingresa tu nómina para conocer automáticamente al líder que debes evaluar, según el cubo de trabajadores.</p>
       <div class="eco360-worker-field">
         <label for="worker-nomina">Tu número de nómina</label>
         <input id="worker-nomina" class="eco360-worker-input" type="text" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" autocomplete="off" placeholder="Escribe tu nómina">
-        <div class="eco360-worker-hint">La nómina permite registrar tu participación y evitar evaluaciones duplicadas.</div>
+        <div class="eco360-worker-hint">La nómina se consulta en la base de trabajadores y permite evitar evaluaciones duplicadas.</div>
       </div>
       <div class="eco360-worker-field">
-        <label for="worker-search">Líder al que deseas evaluar</label>
-        <input id="worker-search" class="eco360-worker-input" type="search" autocomplete="off" placeholder="Buscar por nombre o nómina" aria-controls="worker-results">
-        <div id="worker-results" class="eco360-worker-results" hidden></div>
+        <button type="button" id="worker-consultar" class="eco360-worker-button">Consultar mi líder</button>
         <div id="worker-selected" class="eco360-worker-selected" hidden></div>
-        <div class="eco360-worker-hint">Confirma el nombre y puesto antes de comenzar.</div>
+        <div class="eco360-worker-hint">Si no encontramos una jefatura comprobable, Recursos Humanos revisará tu caso.</div>
       </div>
       <div class="eco360-worker-private">
         <span class="eco360-worker-private-icon" aria-hidden="true">🔒</span>
@@ -328,6 +326,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   }
   async function leer(action,arg){
     if(action==="catalogo")return jsonp("catalogo");
+    if(action==="asignacion")return jsonp("asignacion",{nominaTrabajador:arg.nominaTrabajador,cicloId:arg.cicloId});
     if(action==="verificar")return enviar(arg,"verificar");
     throw new Error("Operación no permitida para Trabajadores.");
   }
@@ -358,12 +357,12 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   let CICLO_APP='';
   const get = id => document.getElementById(id);
   const escala = ['Nunca','Rara vez','Algunas veces','Frecuentemente','Siempre'];
-  const s = { datos:null, lider:null, respuestas:Array(60).fill(null), indice:0, nomina:'', ocupado:false };
+  const s = { datos:null, lider:null, nominaConsultada:'', respuestas:Array(60).fill(null), indice:0, nomina:'', ocupado:false };
   const html = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   function msg(id, texto, error) { const n=get(id); n.textContent=texto||''; n.className='eco360-worker-feedback'+(error?' error':''); }
   function api(method,arg,yes,no) {
-    const methods={obtenerFormularioTrabajadores360:"catalogo",verificarParticipacionTrabajador360:"verificar",guardarEvaluacionTrabajador360:"guardar"};
+    const methods={obtenerFormularioTrabajadores360:"catalogo",obtenerAsignacionTrabajador360:"asignacion",verificarParticipacionTrabajador360:"verificar",guardarEvaluacionTrabajador360:"guardar"};
     const action=methods[method];
     if(!action){no(new Error("Método no disponible en Trabajadores."));return;}
     (action==="guardar"?ecoPuente.enviar(arg):ecoPuente.leer(action,arg)).then(yes).catch(no);
@@ -380,39 +379,33 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   function clearDraft() { try { sessionStorage.removeItem(key()); } catch(_){} }
   function setBusy(b) {
     s.ocupado=b;
-    ['worker-nomina','worker-search','worker-start','worker-back','worker-next'].forEach(id=>get(id).disabled=b);
-    get('worker-results').querySelectorAll('button').forEach(boton=>{boton.disabled=b;});
+    ['worker-nomina','worker-consultar','worker-start','worker-back','worker-next'].forEach(id=>get(id).disabled=b);
     get('worker-scale').querySelectorAll('input').forEach(inp=>{inp.disabled=b;});
     if (!b) refreshStart();
   }
   function refreshStart() {
-    get('worker-start').disabled=s.ocupado||!s.datos||!s.lider||!/^\d{1,12}$/.test(get('worker-nomina').value.trim());
+    const n=get('worker-nomina').value.trim();
+    get('worker-start').disabled=s.ocupado||!s.datos||!s.lider||s.nominaConsultada!==n;
+    get('worker-consultar').disabled=s.ocupado||!s.datos||!/^\d{1,12}$/.test(n);
   }
-  function selectLeader(id) {
-    if (s.ocupado || !s.datos) return;
-    const p=s.datos.lideres.find(x=>String(x.nomina)===String(id));
-    if (!p) return;
-    s.lider=p;
-    get('worker-search').value=p.nombre;
-    get('worker-results').hidden=true;
-    get('worker-selected').innerHTML='<strong>'+html(p.nombre)+'</strong><span>Nómina '+html(p.nomina)+' · '+html(p.puesto||'Sin puesto')+(p.area?' · '+html(p.area):'')+'</span>';
-    get('worker-selected').hidden=false;
-    msg('worker-intro-status','');
-    refreshStart();
-  }
-  function renderResults() {
-    if (!s.datos) return;
-    const term=norm(get('worker-search').value);
-    if (s.lider && norm(s.lider.nombre)!==term) { s.lider=null; get('worker-selected').hidden=true; }
-    const results=get('worker-results');
-    if (term.length<2) { results.hidden=true;results.innerHTML='';refreshStart();return; }
-    const matches=s.datos.lideres.filter(p=>norm(p.nombre).includes(term)||String(p.nomina).includes(term)).slice(0,25);
-    results.innerHTML=matches.length?matches.map(p=>'<button type="button" class="eco360-worker-result" data-worker-leader="'+html(p.nomina)+'"><strong>'+html(p.nombre)+'</strong><small>Nómina '+html(p.nomina)+' · '+html(p.puesto||'')+(p.area?' · '+html(p.area):'')+'</small></button>').join(''):'<div class="empty-people">No se encontró un líder activo con ese dato.</div>';
-    results.hidden=false;
-    refreshStart();
+  function consultarLider() {
+    if(s.ocupado||!s.datos)return;
+    const n=get('worker-nomina').value.trim();
+    if(!/^\d{1,12}$/.test(n)){msg('worker-intro-status','Escribe una nómina válida.',true);return;}
+    s.lider=null;s.nominaConsultada='';get('worker-selected').hidden=true;
+    setBusy(true);msg('worker-intro-status','Consultando la base de trabajadores…');
+    api('obtenerAsignacionTrabajador360',{nominaTrabajador:n,cicloId:s.datos.cicloId},function(r) {
+      setBusy(false);
+      if(!r||!r.lider||!r.lider.nomina){msg('worker-intro-status','No se pudo identificar un líder. Comunícate con RH.',true);return;}
+      s.lider=r.lider;s.nominaConsultada=n;
+      get('worker-selected').innerHTML='<strong>'+html(r.lider.nombre)+'</strong><span>Nómina '+html(r.lider.nomina)+' · '+html(r.lider.puesto||'Sin puesto')+(r.lider.area?' · '+html(r.lider.area):'')+'</span>';
+      get('worker-selected').hidden=false;
+      msg('worker-intro-status','Líder asignado ('+(r.tipo==='jerarquico'?'jerárquico':'directo')+').');
+      refreshStart();
+    },function(err){setBusy(false);msg('worker-intro-status',err.message||'No fue posible consultar la asignación.',true);});
   }
   function start() {
-    if (s.ocupado || !s.datos || !s.lider) return;
+    if (s.ocupado || !s.datos || !s.lider || s.nominaConsultada!==get('worker-nomina').value.trim()) return;
     const escrita=get('worker-nomina').value.trim();
     if (!/^\d{1,12}$/.test(escrita)) {msg('worker-intro-status','Escribe tu número de nómina (solo dígitos).',true);return;}
     // 001, 01 y 1 corresponden a la misma nómina, también si el Sheet registra 1.
@@ -490,10 +483,13 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     if (s.indice===19) submit();
     else {s.indice++;renderQuestion();window.scrollTo(0,0);}
   }
-  get('worker-nomina').addEventListener('input',function(){this.value=this.value.replace(/\D/g,'').slice(0,12);msg('worker-intro-status','');refreshStart();});
-  get('worker-search').addEventListener('input',renderResults);
-  get('worker-results').addEventListener('click',function(e){const b=e.target.closest('button[data-worker-leader]');if(b)selectLeader(b.dataset.workerLeader);});
-  get('worker-search').addEventListener('keydown',function(e){if(e.key==='Enter'){const b=get('worker-results').querySelector('button[data-worker-leader]');if(b){e.preventDefault();b.click();}}});
+  get('worker-nomina').addEventListener('input',function(){
+    this.value=this.value.replace(/\D/g,'').slice(0,12);
+    s.lider=null;s.nominaConsultada='';get('worker-selected').hidden=true;
+    msg('worker-intro-status','');refreshStart();
+  });
+  get('worker-nomina').addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();consultarLider();}});
+  get('worker-consultar').addEventListener('click',consultarLider);
   get('worker-start').addEventListener('click',start);
   get('worker-scale').addEventListener('change',function(e){
     if(s.ocupado||!e.target.matches('input[data-worker-index]'))return;
@@ -503,9 +499,9 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   });
   get('worker-back').addEventListener('click',function(){if(s.ocupado||s.indice===0)return;s.indice--;renderQuestion();window.scrollTo(0,0);});
   get('worker-next').addEventListener('click',next);
-  msg('worker-intro-status','Cargando catálogo de líderes y cuestionario oficial…');
+  msg('worker-intro-status','Cargando cuestionario oficial…');
   api('obtenerFormularioTrabajadores360',undefined,function(data) {
-    if (!data||!Array.isArray(data.lideres)||!Array.isArray(data.preguntas)||data.preguntas.length!==60||
+    if (!data||!Array.isArray(data.preguntas)||data.preguntas.length!==60||
         data.preguntas.some((q,i)=>i%3!==0&&String(q.numeroComportamiento)!==String(data.preguntas[i-(i%3)].numeroComportamiento))) {
       msg('worker-intro-status','El catálogo o los 20 grupos de tres conductas no se recibieron correctamente.',true);return;
     }

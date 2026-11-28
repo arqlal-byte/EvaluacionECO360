@@ -378,6 +378,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   const get = id => document.getElementById(id);
   const escala = ['Nunca','Rara vez','Algunas veces','Frecuentemente','Siempre'];
   const s = { datos:null, lider:null, nominaConsultada:'', respuestas:Array(60).fill(null), indice:0, nomina:'', ocupado:false };
+  let asignacionAnticipada=null;
   const html = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   function msg(id, texto, error) { const n=get(id); n.textContent=texto||''; n.className='eco360-worker-feedback'+(error?' error':''); }
@@ -445,6 +446,13 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
       }
     }catch(_){}
     if(preparada) asignacionLista(preparada);
+    else if(asignacionAnticipada &&
+       asignacionAnticipada.nomina===n &&
+       asignacionAnticipada.ciclo===String(s.datos.cicloId)){
+      const pendiente=asignacionAnticipada.promise;
+      asignacionAnticipada=null;
+      pendiente.then(asignacionLista).catch(asignacionError);
+    }
     else api('obtenerAsignacionTrabajador360',{nominaTrabajador:n,cicloId:s.datos.cicloId},asignacionLista,asignacionError);
   }
   function start() {
@@ -557,6 +565,18 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     return;
   }
   get('worker-nomina').value=nominaPortal;
+  // Precargar asignación a la par del catálogo, salvo si el portal la transfirió.
+  const cicloPrevisto=String(sessionStorage.getItem('eco360:ciclo')||'');
+  const handoff=sessionStorage.getItem('eco360:handoff:trabajador');
+  if(/^\d{4}$/.test(cicloPrevisto) && !handoff){
+    asignacionAnticipada={
+      nomina:nominaPortal,
+      ciclo:cicloPrevisto,
+      promise:ecoPuente.leer('asignacion',{nominaTrabajador:nominaPortal,cicloId:cicloPrevisto})
+    };
+    // Evitar rechazo no manejado mientras se carga el catálogo.
+    asignacionAnticipada.promise.catch(()=>{});
+  }
   estadoPortal('Cargando el cuestionario de tu líder…');
   api('obtenerFormularioTrabajadores360',undefined,function(data) {
     if (!data||!Array.isArray(data.preguntas)||data.preguntas.length!==60||

@@ -1662,9 +1662,7 @@ const ECO360_AVATAR_UI=(function(){
   } else {
     showScreen('login');
     const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim();
-    if (!/^\d{1,12}$/.test(nominaPortal)) {
-      window.location.replace('../');
-    } else {
+    if (/^\d{1,12}$/.test(nominaPortal)) {
       $('login-nomina').value=nominaPortal;
       status('login-status','Consultando tu evaluación 360…');
       api('buscarEvaluadorPorNomina',nominaPortal,function(persona){

@@ -30,8 +30,8 @@ button:disabled{opacity:.57;cursor:wait}
 #estado{min-height:25px;margin:15px 0 0;font-weight:650;font-size:14px;line-height:1.5}
 #estado[data-tipo="error"]{color:#a31529}
 
-.meta{font-size:12px;margin:22px auto 0;max-width:480px;text-align:center;color:#667c90;line-height:1.5}
-.note{background:#eef5fa;border-radius:10px;padding:12px;margin-top:20px;color:#3c5870;font-size:12px;line-height:1.5}
+
+
 @media(max-width:450px){main{margin-top:14px}header{padding-top:10px}}
 </style>
 </head>
@@ -43,7 +43,7 @@ button:disabled{opacity:.57;cursor:wait}
 <main>
 <section aria-labelledby="encabezado">
 <h2 id="encabezado">Acceso a evaluaciones</h2>
-<p>Ingresa tu número de nómina. El sistema consultará tu perfil para mostrarte la evaluación que te corresponde.</p>
+<p>Ingresa tu número de nómina.</p>
 <form id="acceso" novalidate>
 <label for="nomina">Número de nómina</label>
 <input id="nomina" name="nomina" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" autocomplete="username" required>
@@ -53,9 +53,9 @@ button:disabled{opacity:.57;cursor:wait}
 <button type="submit" id="continuar">Consultar mi evaluación</button>
 <p id="estado" role="status" aria-live="polite"></p>
 </form>
-<div class="note">El tipo de evaluación se determina en el servidor. El acceso de administración permanece separado en Google Apps Script.</div>
+
 </section>
-<p class="meta">Vista de pruebas del portal único · Ciclo 2027 · Acceso temporal solo con nómina.</p>
+
 </main>
 <script>
 /* Portal único en rama de prueba.

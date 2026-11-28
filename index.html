@@ -29,6 +29,11 @@ button{display:block;width:100%;border:0;border-radius:11px;background:var(--nav
 button:disabled{opacity:.57;cursor:wait}
 #estado{min-height:25px;margin:15px 0 0;font-weight:650;font-size:14px;line-height:1.5}
 #estado[data-tipo="error"]{color:#a31529}
+#eco360-espera[hidden]{display:none!important}
+#eco360-espera{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#f4f7fa}
+.eco360-espera-rueda{display:block;width:38px;height:38px;border:3px solid #dfe8f2;border-top-color:#17486f;border-radius:50%;animation:eco360-espera-giro .85s linear infinite}
+@keyframes eco360-espera-giro{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.eco360-espera-rueda{animation-duration:2.5s}}
 
 
 
@@ -57,6 +62,7 @@ button:disabled{opacity:.57;cursor:wait}
 </section>
 
 </main>
+<div id="eco360-espera" hidden role="status" aria-label="Cargando evaluación"><span class="eco360-espera-rueda" aria-hidden="true"></span></div>
 <script>
 /* Portal único en rama de prueba.
  * CONTRATO PENDIENTE EN APPS SCRIPT: doGet(eco360Api=1, accion=perfil,
@@ -69,6 +75,7 @@ const ENDPOINT='https://script.google.com/macros/s/AKfycbyYfau3oEdwrb4eoPjep-LbJ
 const form=document.getElementById('acceso'),nomina=document.getElementById('nomina'),btn=document.getElementById('continuar'),status=document.getElementById('estado');
 let busy=false;
 const setStatus=(message,type='')=>{status.textContent=message;status.dataset.tipo=type};
+const espera=document.getElementById('eco360-espera');
 function consultarApi(accion,id,cicloId){
  return new Promise((resolve,reject)=>{
   if(!window.crypto||!crypto.getRandomValues)return reject(new Error('Este navegador no permite completar la consulta.'));
@@ -92,7 +99,7 @@ form.addEventListener('submit',async event=>{
  event.preventDefault();if(busy)return;
  const id=nomina.value.trim();
  if(!/^\d{1,12}$/.test(id)){setStatus('Escribe tu nómina usando solamente números.','error');nomina.focus();return;}
- busy=true;btn.disabled=true;setStatus('Consultando tus evaluaciones…');
+ busy=true;btn.disabled=true;setStatus('');espera.hidden=false;
  try{
   const reply=await consultarApi('perfil',id);
   const data=reply&&reply.ok===true?reply.data:null;
@@ -127,7 +134,7 @@ form.addEventListener('submit',async event=>{
   }
   const tieneEvaluacionesDeLider=personas.pares.length>0 || personas.colaboradores.length>0;
   window.location.assign(tieneEvaluacionesDeLider?'./lideres/':'./trabajadores/');
- }catch(error){setStatus(error&&error.message?error.message:'No fue posible consultar tu perfil.','error')}
+ }catch(error){espera.hidden=true;setStatus(error&&error.message?error.message:'No fue posible consultar tu perfil.','error')}
  finally{busy=false;btn.disabled=false;}
 });
 })();

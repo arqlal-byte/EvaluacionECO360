@@ -22,9 +22,6 @@ p{line-height:1.55;margin:0 0 18px;color:#52677d;font-size:14px}
 label{display:block;font-size:13px;font-weight:700;margin:16px 0 7px;color:#193c59}
 input{display:block;width:100%;padding:13px;border:1px solid #aabacc;border-radius:10px;background:#fff;color:#132c45;font-size:17px;min-height:47px}
 input:focus-visible,button:focus-visible{outline:3px solid #80b4e4;outline-offset:2px}
-input.eco360-demo-disabled:disabled{background:#f2f5f8;border-color:#c5d0db;color:#718396;cursor:not-allowed;opacity:1}
-input.eco360-demo-disabled::placeholder{color:#8999a9;opacity:1}
-.eco360-demo-hint{display:block;margin-top:7px;font-size:12px;line-height:1.45;color:#667c90}
 button{display:block;width:100%;border:0;border-radius:11px;background:var(--navy);color:#fff;font-size:16px;font-weight:700;padding:14px;min-height:49px;cursor:pointer;margin-top:22px}
 button:disabled{opacity:.57;cursor:wait}
 #estado{min-height:25px;margin:15px 0 0;font-weight:650;font-size:14px;line-height:1.5}
@@ -50,8 +47,6 @@ button:disabled{opacity:.57;cursor:wait}
 <form id="acceso" novalidate>
 <label for="nomina">Número de nómina</label>
 <input id="nomina" name="nomina" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" autocomplete="username" required>
-<label for="contrasena">Contraseña</label>
-<input id="contrasena" name="clave" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="off" placeholder="8 números (DDMMAAAA)" required>
 
 <button type="submit" id="continuar">Consultar mi evaluación</button>
 <p id="estado" role="status" aria-live="polite"></p>
@@ -61,36 +56,173 @@ button:disabled{opacity:.57;cursor:wait}
 
 </main>
 <div id="eco360-espera" hidden role="status" aria-label="Cargando evaluación"><span class="eco360-espera-rueda" aria-hidden="true"></span></div>
-<script src="./auth-bridge.js"></script>
 <script>
+/* Portal único de Evaluación 360 ECO. Acceso solamente por número de nómina. */
 (()=>{'use strict';
- const form=document.getElementById('acceso'),nomina=document.getElementById('nomina'),clave=document.getElementById('contrasena'),
-  button=document.getElementById('continuar'),status=document.getElementById('estado'),spinner=document.getElementById('eco360-espera');
- let busy=false;
- const message=(m,error=false)=>{status.textContent=m||'';status.dataset.tipo=error?'error':''};
- form.addEventListener('submit',async e=>{
-  e.preventDefault();if(busy)return;
-  const id=nomina.value.trim().replace(/^0+(?=\d)/,''),pass=clave.value.trim();
-  if(!/^\d{1,12}$/.test(id)||!/^\d{8}$/.test(pass)){
-   message('Escribe tu nómina y la contraseña de ocho números (DDMMAAAA).',true);return;
-  }
-  busy=true;button.disabled=true;message('Validando credenciales…');ECO360_AUTH_BRIDGE.clearSession();
-  try{
-   const a=await ECO360_AUTH_BRIDGE.invoke('autenticar',{nomina:id,clave:pass});
-   clave.value='';
-   if(!a||!a.ok||!a.token||!['lider','trabajador'].includes(a.modalidad))throw new Error('El servicio no confirmó tu acceso.');
-   const session=ECO360_AUTH_BRIDGE.setSession(a);
-   if(session.modalidad==='trabajador'&&a.asignacion){
-    sessionStorage.setItem('eco360:handoff:trabajador',
-     JSON.stringify({id:session.nomina,ciclo:session.cicloId,ts:Date.now(),data:a.asignacion}));
-   }
-   spinner.hidden=false;
-   window.location.assign(session.modalidad==='lider'?'./lideres/':'./trabajadores/');
-  }catch(error){
-   clave.value='';message(error&&error.message?error.message:'No fue posible validar tu acceso.',true);
-   spinner.hidden=true;busy=false;button.disabled=false;
-  }
+const ENDPOINT='https://script.google.com/macros/s/AKfycbyYfau3oEdwrb4eoPjep-LbJijamSxF78QTVdj9jiNhP0DeMRJWCwb5zkKhMhMz8H7I/exec';
+const form=document.getElementById('acceso'),nomina=document.getElementById('nomina'),btn=document.getElementById('continuar'),status=document.getElementById('estado');
+let busy=false;
+const setStatus=(message,type='')=>{status.textContent=message;status.dataset.tipo=type};
+const espera=document.getElementById('eco360-espera');
+const ECO360_ENTRADA_RAPIDA_ACTIVA=true;
+// Transferencia efímera entre páginas: no evita validaciones del servidor al guardar.
+const ECO360_HANDOFF_PREFIX='eco360:handoff:';
+function entregarUnaVez(tipo,id,ciclo,data){
+ try{
+  const raw=JSON.stringify({id:String(id).replace(/^0+(?=\d)/,''),ciclo:String(ciclo||''),ts:Date.now(),data});
+  if(raw.length>450000) return;
+  sessionStorage.setItem(ECO360_HANDOFF_PREFIX+tipo,raw);
+ }catch(_){}
+}
+
+function consultarApi(accion,id,cicloId){
+ return new Promise((resolve,reject)=>{
+  if(!window.crypto||!crypto.getRandomValues)return reject(new Error('Este navegador no permite completar la consulta.'));
+  const callback='eco360cb_'+Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>v.toString(16).padStart(2,'0')).join('');
+  const script=document.createElement('script');let finished=false;
+  const done=(error,data)=>{if(finished)return;finished=true;clearTimeout(timer);script.remove();try{delete window[callback]}catch(_){window[callback]=undefined}error?reject(error):resolve(data)};
+  const timer=setTimeout(()=>done(new Error('No se recibió respuesta del servicio de evaluaciones.')),12000);
+  window[callback]=data=>done(null,data);
+  script.onerror=()=>done(new Error('No se pudo conectar al servicio de evaluaciones.'));
+  const url=new URL(ENDPOINT);
+  url.searchParams.set('eco360Api','1');
+  url.searchParams.set('accion',accion);
+  url.searchParams.set('nominaTrabajador',id);
+  if(cicloId)url.searchParams.set('cicloId',String(cicloId));
+  url.searchParams.set('callback',callback);
+  script.src=url.href;
+  document.head.append(script);
  });
+}
+form.addEventListener('submit',async event=>{
+ event.preventDefault();if(busy)return;
+ const id=nomina.value.trim();
+ if(!/^\d{1,12}$/.test(id)){setStatus('Escribe tu nómina usando solamente números.','error');nomina.focus();return;}
+ busy=true;btn.disabled=true;setStatus('');espera.hidden=false;
+ try{
+  // Acceso rápido 0.5.14: identificar la ruta sin cargar aún las 60 preguntas.
+  // Si el despliegue no reconoce esta acción, conserva el acceso anterior.
+  let rapido=null;
+  try{
+    const respuesta=ECO360_ENTRADA_RAPIDA_ACTIVA
+      ? await consultarApi('entrada_rapida',id)
+      : {ok:false,error:'Operación de lectura no permitida.'};
+    if(respuesta&&respuesta.ok===true&&respuesta.data) rapido=respuesta.data;
+    else if(!respuesta||!(/Operación de lectura no permitida/i.test(String(respuesta.error||''))))
+      throw new Error(respuesta&&respuesta.error||'No fue posible identificar tu evaluación.');
+  }catch(err){
+    if(!(/Operación de lectura no permitida/i.test(String(err&&err.message||'')))) throw err;
+  }
+  if(rapido){
+    const canon=id.replace(/^0+(?=\d)/,'');
+    const ciclo=String(rapido.cicloId||'');
+    if(!/^\d{4}$/.test(ciclo)) throw new Error('El ciclo de evaluación no es válido.');
+    sessionStorage.setItem('eco360:nomina',canon);
+    sessionStorage.setItem('eco360:ciclo',ciclo);
+    if(rapido.tipo==='trabajador'){
+      if(!rapido.asignacion||!rapido.asignacion.lider||
+         !rapido.asignacion.lider.nomina||
+         String(rapido.asignacion.nominaTrabajador||'').replace(/^0+(?=\d)/,'')!==canon)
+        throw new Error('La asignación recibida está incompleta.');
+      entregarUnaVez('trabajador',canon,ciclo,rapido.asignacion);
+      window.location.assign('./trabajadores/');
+      return;
+    }
+    if(rapido.tipo==='lider'){
+      // La página de líderes conserva su propia carga de respuestas/borradores.
+      window.location.assign('./lideres/');
+      return;
+    }
+    throw new Error('No se pudo identificar el tipo de evaluación.');
+  }
+  // Compatibilidad con el backend 0.5.13.
+  // Una solicitud al backend 0.5.13 entrega tipo y cuestionario.
+  // Compatibilidad: si el servidor todavía no contiene la acción, utilizar
+  // el flujo anterior sin perder acceso a las evaluaciones.
+  let entrada=null;
+  try{
+    const primera=await consultarApi('entrada',id);
+    if(primera&&primera.ok===true&&primera.data) entrada=primera.data;
+    else if(!primera||!primera.error||!(/Operación de lectura no permitida/i.test(String(primera.error))))
+      throw new Error(primera&&primera.error||'No fue posible consultar tu evaluación.');
+  }catch(err){
+    if(!(/Operación de lectura no permitida/i.test(String(err&&err.message)))) throw err;
+  }
+  if(entrada){
+    const ciclo=String(entrada.cicloId||'');
+    if(!/^\d{4}$/.test(ciclo)) throw new Error('El ciclo de evaluación no es válido.');
+    const nCanon=id.replace(/^0+(?=\d)/,'');
+    sessionStorage.setItem('eco360:nomina',nCanon);
+    sessionStorage.setItem('eco360:ciclo',ciclo);
+    if(entrada.tipo==='lider'){
+      const evaluacion=entrada.evaluacion;
+      if(!evaluacion||!evaluacion.evaluador||
+         String(evaluacion.evaluador.nomina).replace(/^0+(?=\d)/,'')!==nCanon||
+         !Array.isArray(evaluacion.preguntas)||evaluacion.preguntas.length!==60)
+        throw new Error('La evaluación recibida está incompleta.');
+      entregarUnaVez('lider',nCanon,ciclo,evaluacion);
+      window.location.assign('./lideres/');
+      return;
+    }
+    if(entrada.tipo==='trabajador'){
+      if(!entrada.formulario||String(entrada.formulario.cicloId)!==ciclo||
+         !Array.isArray(entrada.formulario.preguntas)||entrada.formulario.preguntas.length!==60||
+         !entrada.asignacion||!entrada.asignacion.lider||!entrada.asignacion.lider.nomina)
+        throw new Error('El formulario recibido está incompleto.');
+      entregarUnaVez('trabajador',nCanon,ciclo,entrada.asignacion);
+      entregarUnaVez('formulario',nCanon,ciclo,entrada.formulario);
+      window.location.assign('./trabajadores/');
+      return;
+    }
+    throw new Error('No se pudo identificar el tipo de evaluación.');
+  }
+  const reply=await consultarApi('perfil',id);
+  const data=reply&&reply.ok===true?reply.data:null;
+  if(!data||!['lider','trabajador'].includes(data.tipo))throw new Error('No se pudo identificar tu perfil. Contacta a Recursos Humanos.');
+  sessionStorage.setItem('eco360:nomina',id);
+  if(data.cicloId)sessionStorage.setItem('eco360:ciclo',String(data.cicloId));
+  if(data.tipo==='trabajador'){
+    window.location.assign('./trabajadores/');
+    return;
+  }
+  // El catálogo 360 no acredita por sí solo que haya asignaciones de liderazgo.
+  // Si esta nómina no tiene una relación de trabajador válida, usa su ruta 360.
+  // Las dos consultas son independientes: ejecutarlas en paralelo evita sumar latencias.
+  const [asignacion,evaluacion]=await Promise.all([
+    consultarApi('asignacion',id,data.cicloId),
+    consultarApi('lider_evaluacion',id,data.cicloId)
+  ]);
+  const sinAsignacion=asignacion && asignacion.ok===false &&
+    /no aparece en las asignaciones del ciclo/i.test(String(asignacion.error||''));
+  const tieneAsignacion=asignacion && asignacion.ok===true &&
+    asignacion.data && asignacion.data.lider && asignacion.data.lider.nomina;
+  if(!sinAsignacion && !tieneAsignacion){
+    throw new Error(asignacion && asignacion.error
+      ? String(asignacion.error)
+      : 'No fue posible comprobar tu asignación. Contacta a RH.');
+  }
+  const personas=evaluacion && evaluacion.ok===true && evaluacion.data && evaluacion.data.personas;
+  if(!personas || !Array.isArray(personas.pares) || !Array.isArray(personas.colaboradores)){
+    throw new Error(evaluacion && evaluacion.error
+      ? String(evaluacion.error)
+      : 'No fue posible comprobar tus asignaciones 360. Contacta a RH.');
+  }
+  // Una relación exclusiva con el jefe no implica liderazgo.
+  const esLider=personas.pares.length>0 || personas.colaboradores.length>0;
+  if(esLider || sinAsignacion){
+    if(!evaluacion.data.evaluador ||
+       String(evaluacion.data.evaluador.nomina).replace(/^0+(?=\d)/,'')!==id.replace(/^0+(?=\d)/,'') ||
+       !Array.isArray(evaluacion.data.preguntas) || evaluacion.data.preguntas.length!==60)
+      throw new Error('La evaluación recibida está incompleta. Contacta a RH.');
+    entregarUnaVez('lider',id,data.cicloId,evaluacion.data);
+    window.location.assign('./lideres/');
+    return;
+  }
+  entregarUnaVez('trabajador',id,data.cicloId,asignacion.data);
+  window.location.assign('./trabajadores/');
+ }catch(error){espera.hidden=true;setStatus(error&&error.message?error.message:'No fue posible consultar tu perfil.','error')}
+ finally{busy=false;btn.disabled=false;}
+});
 })();
 </script>
 </body>

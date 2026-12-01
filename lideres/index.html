@@ -804,41 +804,19 @@ min-height:115px;
 </main>
 <script>
 /* API externa GitHub Pages ↔ Apps Script. Solo funciones de evaluación,
- * sin exponer operaciones administrativas y sin contraseña durante pruebas. */
-const ECO360_PORTAL_BRIDGE=(function(){'use strict';
-  const endpoint='https://script.google.com/macros/s/AKfycbyYfau3oEdwrb4eoPjep-LbJijamSxF78QTVdj9jiNhP0DeMRJWCwb5zkKhMhMz8H7I/exec';
-  const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-  function leer(action,params){return new Promise((resolve,reject)=>{
-    if(!window.crypto||!crypto.getRandomValues){reject(new Error('Se requiere HTTPS.'));return;}
-    const callback='eco360cb_'+random().slice(0,26),script=document.createElement('script');
-    let completed=false;
-    const done=(err,answer)=>{if(completed)return;completed=true;clearTimeout(timer);script.remove();try{delete window[callback]}catch(_){window[callback]=undefined};
-      if(err){reject(err);return;}if(!answer||answer.ok!==true){reject(new Error(answer&&answer.error||'La consulta no pudo completarse.'));return;}resolve(answer.data);};
-    const timer=setTimeout(()=>done(new Error('La consulta superó el tiempo de espera.')),18000);
-    window[callback]=result=>done(null,result);
-    script.onerror=()=>done(new Error('No fue posible conectar con Apps Script.'));
-    const url=new URL(endpoint);url.searchParams.set('eco360Api','1');url.searchParams.set('accion',action);url.searchParams.set('callback',callback);
-    Object.entries(params||{}).forEach(([k,v])=>{if(v!==undefined&&v!==null)url.searchParams.set(k,String(v))});
-    script.src=url.toString();document.head.appendChild(script);
-  });}
-  async function enviar(action,payload){
-    if(!window.crypto||!crypto.getRandomValues)throw new Error('Se requiere HTTPS.');
-    const rid=random();
-    const frame=document.createElement('iframe');frame.name='eco360post_'+rid;frame.hidden=true;frame.title='Envío de evaluaciones';
-    const form=document.createElement('form');form.method='POST';form.action=endpoint;form.target=frame.name;form.hidden=true;
-    [['eco360Api','1'],['accion',action],['rid',rid],['payload',JSON.stringify(payload)]].forEach(([k,v])=>{const input=document.createElement('input');input.type='hidden';input.name=k;input.value=v;form.appendChild(input)});
-    document.body.append(frame,form);
-    try{form.submit();for(let i=0;i<90;i++){
-      await new Promise(r=>setTimeout(r,700));
-      let result;try{result=await leer('resultado',{rid});}catch(e){if(i<3)continue;throw e;}
-      if(result&&result.pendiente)continue;
-      if(!result||result.ok!==true)throw new Error(result&&result.error||'El guardado no se pudo confirmar.');
-      return result;
-    }throw new Error('No se confirmó el guardado. Revisa el avance antes de repetir.');
-    }finally{form.remove();frame.remove()}
-  }
-  return Object.freeze({leer,enviar});
-})();
+ * sin exponer operaciones administrativas y sin contraseña durante prue<script src="../auth-bridge.js"></script>
+<script>
+const ECO360_PORTAL_BRIDGE=Object.freeze({
+ leer(action,params){
+  if(action!=='lider_buscar'&&action!=='lider_evaluacion')return Promise.reject(new Error('Consulta de líderes no permitida.'));
+  const nomina=String(params&&params.nominaTrabajador||'');
+  return ECO360_AUTH_BRIDGE.protectedCall(action,{nomina});
+ },
+ enviar(action,payload){
+  if(!['lider_borradores','lider_guardar'].includes(action))return Promise.reject(new Error('Guardado no permitido.'));
+  return ECO360_AUTH_BRIDGE.protectedCall(action,payload);
+ }
+});
 </script>
 
 <script>
@@ -1129,7 +1107,7 @@ const ECO360_AVATAR_UI=(function(){
     state.datos = null; state.respuestas = {}; state.evidenciasAuto = Array(20).fill(''); state.idx = 0;
     limpiarBusquedaLogin();
     $('login-form').reset(); status('login-status', '');
-    sessionStorage.removeItem('eco360:nomina');
+    ECO360_AUTH_BRIDGE.close();
     window.location.assign('../');
   }
 
@@ -1710,7 +1688,7 @@ const ECO360_AVATAR_UI=(function(){
     // Se conserva la validación real del evaluador en obtenerEvaluacion (Apps Script).
     showScreen('login'); // El formulario heredado está oculto con CSS.
     const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim().replace(/^0+(?=\d)/,'');
-    if (!/^\d{1,12}$/.test(nominaPortal)) {
+    if (!/^\d{1,12}$/.test(nominaPortal) || !ECO360_AUTH_BRIDGE.getSession() || ECO360_AUTH_BRIDGE.getSession().modalidad!=='lider') {
       window.location.replace('../');
     } else {
       $('login-nomina').value=nominaPortal;

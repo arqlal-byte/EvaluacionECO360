@@ -802,15 +802,12 @@ min-height:115px;
   </section>
 </div>
 </main>
-<script>
-/* API externa GitHub Pages ↔ Apps Script. Solo funciones de evaluación,
- * sin exponer operaciones administrativas y sin contraseña durante prue<script src="../auth-bridge.js"></script>
+<script src="../auth-bridge.js"></script>
 <script>
 const ECO360_PORTAL_BRIDGE=Object.freeze({
  leer(action,params){
   if(action!=='lider_buscar'&&action!=='lider_evaluacion')return Promise.reject(new Error('Consulta de líderes no permitida.'));
-  const nomina=String(params&&params.nominaTrabajador||'');
-  return ECO360_AUTH_BRIDGE.protectedCall(action,{nomina});
+  return ECO360_AUTH_BRIDGE.protectedCall(action,{nomina:String(params&&params.nominaTrabajador||'')});
  },
  enviar(action,payload){
   if(!['lider_borradores','lider_guardar'].includes(action))return Promise.reject(new Error('Guardado no permitido.'));

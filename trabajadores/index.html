@@ -324,53 +324,19 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     </div>
   </section>
 
-</main><p class="footer">Evaluación 360 ECO · Acceso para trabajadores</p></div><script>const ecoPuente=(()=>{
-  "use strict";
-  /* Servicio de datos del módulo Trabajadores de Evaluación 360 ECO. */
-  const API_URL='https://script.google.com/macros/s/AKfycbyYfau3oEdwrb4eoPjep-LbJijamSxF78QTVdj9jiNhP0DeMRJWCwb5zkKhMhMz8H7I/exec';
-  const remoto=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(API_URL);
-  let counter=0;
-  const pausa=ms=>new Promise(done=>setTimeout(done,ms));
-  function jsonp(accion,parametros={}){
-    return new Promise((resolve,reject)=>{
-      const cb="eco360cb_"+Date.now()+"_"+(++counter)+"_"+Math.floor(Math.random()*1000000);
-      const node=document.createElement("script");let done=false;
-      function finish(){if(done)return false;done=true;clearTimeout(timer);delete window[cb];node.remove();return true;}
-      window[cb]=r=>{if(!finish())return;r&&r.ok?resolve(r.data):reject(new Error(r&&r.error||"Respuesta del servicio inválida."));};
-      node.onerror=()=>{if(finish())reject(new Error("Servicio de Evaluación 360 no disponible. Revisa el despliegue."));};
-      const timer=setTimeout(()=>{if(finish())reject(new Error("Tiempo de espera agotado."));},15000);
-      node.referrerPolicy="no-referrer";
-      node.src=API_URL+"?"+new URLSearchParams({eco360Api:'1',accion,callback:cb,...parametros}).toString();
-      document.head.appendChild(node);
-    });
-  }
-  async function leer(action,arg){
-    if(action==="catalogo")return jsonp("catalogo");
-    if(action==="asignacion")return jsonp("asignacion",{nominaTrabajador:arg.nominaTrabajador,cicloId:arg.cicloId});
-    if(action==="verificar")return enviar(arg,"verificar");
-    throw new Error("Operación no permitida para Trabajadores.");
-  }
-  async function enviar(p,accion="guardar"){
-    if(!window.crypto||typeof crypto.randomUUID!=="function")
-      throw new Error("Utiliza un navegador actualizado con conexión segura.");
-    const rid=crypto.randomUUID().replace(/-/g,"");
-    const body=new URLSearchParams({eco360Api:"1",accion,rid,payload:JSON.stringify(p)});
-    try{await fetch(API_URL,{method:"POST",mode:"no-cors",redirect:"follow",body,credentials:"omit",referrerPolicy:"no-referrer"});}catch(_){}
-    for(let n=0;n<18;n++){
-      try{
-        const status=await jsonp("resultado",{rid});
-        if(status&&!status.pendiente){
-          if(status.ok===true)return status;
-          const err=new Error(status.error||"Operación no confirmada.");
-          err.confirmadoPorServidor=true;throw err;
-        }
-      }catch(e){if(e.confirmadoPorServidor)throw e;}
-      await pausa(1500);
-    }
-    throw new Error("No se obtuvo confirmación del servidor. Conservamos tus respuestas para reintentar.");
-  }
-  return {leer,enviar,remoto};
-})();
+</main><p class="footer">Evaluación 360 ECO · Acceso para trabajadores</p></div><script src="../auth-bridge.js"></script><script>const ecoPuente=Object.freeze({
+ remoto:true,
+ leer(action,arg){
+  if(action==='catalogo')return ECO360_AUTH_BRIDGE.protectedCall('trabajador_catalogo',{});
+  if(action==='asignacion')return ECO360_AUTH_BRIDGE.protectedCall('trabajador_asignacion',arg);
+  if(action==='verificar')return ECO360_AUTH_BRIDGE.protectedCall('verificar',arg);
+  return Promise.reject(new Error('Consulta de trabajadores no permitida.'));
+ },
+ enviar(paquete,action='guardar'){
+  if(!['guardar','verificar'].includes(action))return Promise.reject(new Error('Guardado no permitido.'));
+  return ECO360_AUTH_BRIDGE.protectedCall(action,paquete);
+ }
+});
 /* Evaluación de trabajadores. Independiente del editor y Configuración 360. */
 (function() {
   'use strict';
@@ -560,7 +526,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   get('worker-next').addEventListener('click',next);
   // La identificación se realiza una sola vez en el portal de GitHub.
   const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim().replace(/^0+(?=\d)/,'');
-  if(!/^\d{1,12}$/.test(nominaPortal)){
+  if(!/^\d{1,12}$/.test(nominaPortal) || !ECO360_AUTH_BRIDGE.getSession() || ECO360_AUTH_BRIDGE.getSession().modalidad!=='trabajador') {
     window.location.replace('../');
     return;
   }

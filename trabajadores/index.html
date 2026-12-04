@@ -354,7 +354,8 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     if(!window.crypto||typeof crypto.randomUUID!=="function")
       throw new Error("Utiliza un navegador actualizado con conexión segura.");
     const rid=crypto.randomUUID().replace(/-/g,"");
-    const body=new URLSearchParams({eco360Api:"1",accion,rid,payload:JSON.stringify(p)});
+    const payload=['guardar','verificar'].includes(accion)?Object.assign({},p,{tokenAcceso360:sessionStorage.getItem('eco360:token')}):p;
+    const body=new URLSearchParams({eco360Api:"1",accion,rid,payload:JSON.stringify(payload)});
     try{await fetch(API_URL,{method:"POST",mode:"no-cors",redirect:"follow",body,credentials:"omit",referrerPolicy:"no-referrer"});}catch(_){}
     for(let n=0;n<18;n++){
       try{
@@ -560,11 +561,19 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   get('worker-next').addEventListener('click',next);
   // La identificación se realiza una sola vez en el portal de GitHub.
   const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim().replace(/^0+(?=\d)/,'');
-  if(!/^\d{1,12}$/.test(nominaPortal)){
+  if(!/^\d{1,12}$/.test(nominaPortal)||!/^[a-f0-9]{64}$/i.test(sessionStorage.getItem('eco360:token')||'')||sessionStorage.getItem('eco360:tipo')!=='trabajador'){
     window.location.replace('../');
     return;
   }
   get('worker-nomina').value=nominaPortal;
+  get('worker-nomina').readOnly=true;
+  get('worker-portal-retorno').querySelector('a').addEventListener('click',function(e){
+    e.preventDefault();if(s.ocupado)return;
+    const p={token:sessionStorage.getItem('eco360:token'),nomina:nominaPortal,tipo:'trabajador'};
+    try{localStorage.removeItem('eco360:acceso:v1')}catch(_){}
+    ['nomina','ciclo','token','tipo','handoff:lider','handoff:trabajador','handoff:formulario'].forEach(k=>sessionStorage.removeItem('eco360:'+k));
+    ecoPuente.enviar(p,'portal_cerrar').catch(()=>{}).finally(()=>window.location.assign('../'));
+  });
   // Precargar asignación a la par del catálogo, salvo si el portal la transfirió.
   const cicloPrevisto=String(sessionStorage.getItem('eco360:ciclo')||'');
   const handoff=sessionStorage.getItem('eco360:handoff:trabajador');

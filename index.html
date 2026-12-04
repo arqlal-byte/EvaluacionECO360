@@ -29,6 +29,9 @@ button:disabled{opacity:.57;cursor:wait}
 #eco360-espera[hidden]{display:none!important}
 #eco360-espera{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:#f4f7fa}
 .eco360-espera-rueda{display:block;width:38px;height:38px;border:3px solid #dfe8f2;border-top-color:#17486f;border-radius:50%;animation:eco360-espera-giro .85s linear infinite}
+#eco360-espera{flex-direction:column;text-align:center;padding:24px;gap:15px}
+#eco360-espera-titulo{font-size:clamp(18px,4vw,22px);color:#0d2d4c;font-weight:750;margin:0}
+#eco360-espera-detalle{max-width:350px;margin:0;color:#52677d;font-size:14px;line-height:1.55;font-weight:400}
 @keyframes eco360-espera-giro{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.eco360-espera-rueda{animation-duration:2.5s}}
 
@@ -57,13 +60,14 @@ button:disabled{opacity:.57;cursor:wait}
 </section>
 
 </main>
-<div id="eco360-espera" hidden role="status" aria-label="Cargando evaluación"><span class="eco360-espera-rueda" aria-hidden="true"></span></div>
+<div id="eco360-espera" hidden role="status" aria-live="polite" aria-atomic="true"><span class="eco360-espera-rueda" aria-hidden="true"></span><p id="eco360-espera-titulo">Validando tu acceso…</p><p id="eco360-espera-detalle">Estamos consultando tu información. No es necesario recargar la página.</p></div>
 <script>
 /* ECO360: validación inicial y sesión persistente, 2026-12-04. */
 (()=>{'use strict';
 const ENDPOINT='https://script.google.com/macros/s/AKfycbyYfau3oEdwrb4eoPjep-LbJijamSxF78QTVdj9jiNhP0DeMRJWCwb5zkKhMhMz8H7I/exec';
 const form=document.getElementById('acceso'),nomina=document.getElementById('nomina'),clave=document.getElementById('clave'),btn=document.getElementById('continuar'),status=document.getElementById('estado'),espera=document.getElementById('eco360-espera');
 const KEY='eco360:acceso:v1';let busy=false;
+function etapaAcceso(titulo,detalle){document.getElementById('eco360-espera-titulo').textContent=titulo;document.getElementById('eco360-espera-detalle').textContent=detalle;}
 const setStatus=(message,type='')=>{status.textContent=message;status.dataset.tipo=type};
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
 function resultado(rid){return new Promise((resolve,reject)=>{
@@ -84,6 +88,7 @@ function borrar(){try{localStorage.removeItem(KEY)}catch(_){};['nomina','ciclo',
 function validar(r){return r&&r.ok===true&&/^[a-f0-9]{64}$/i.test(r.token)&&/^\d{1,12}$/.test(String(r.nomina))&&['lider','trabajador'].includes(r.tipo)&&String(r.cicloId||'').length>0;}
 function entrar(r){
  if(!validar(r))throw new Error('La sesión recibida es inválida.');
+ etapaAcceso(r.tipo==='lider'?'Preparando tu Evaluación 360…':'Preparando la evaluación de tu líder…','Tu acceso está confirmado. Estamos abriendo tus evaluaciones asignadas.');
  const id=String(r.nomina).replace(/^0+(?=\d)/,''),ciclo=String(r.cicloId);
  const s={token:r.token,nomina:id,tipo:r.tipo,cicloId:ciclo};
  borrar();
@@ -92,7 +97,7 @@ function entrar(r){
  if(r.tipo==='trabajador'&&r.asignacion)sessionStorage.setItem('eco360:handoff:trabajador',JSON.stringify({id,ciclo,ts:Date.now(),data:r.asignacion}));
  window.location.replace(r.tipo==='lider'?'./lideres/':'./trabajadores/');
 }
-async function acceso(accion,payload){if(busy)return;busy=true;btn.disabled=true;espera.hidden=false;setStatus('');try{entrar(await post(accion,payload));}catch(e){if(accion==='portal_reanudar'&&e.servidor)borrar();setStatus(e.message||'No fue posible ingresar.','error');}finally{clave.value='';busy=false;btn.disabled=false;espera.hidden=true;}}
+async function acceso(accion,payload){if(busy)return;busy=true;btn.disabled=true;etapaAcceso(accion==='portal_reanudar'?'Recuperando tu sesión…':'Validando tu acceso…','Estamos consultando tu información y tus asignaciones. No es necesario recargar la página.');espera.hidden=false;setStatus('');try{entrar(await post(accion,payload));}catch(e){if(accion==='portal_reanudar'&&e.servidor)borrar();setStatus(e.message||'No fue posible ingresar.','error');}finally{clave.value='';busy=false;btn.disabled=false;espera.hidden=true;}}
 form.addEventListener('submit',e=>{e.preventDefault();const id=nomina.value.trim(),pass=clave.value;if(!/^\d{1,12}$/.test(id)){setStatus('Escribe tu número de nómina.','error');nomina.focus();return;}if(!/^\d{8}$/.test(pass)){setStatus('Escribe tu fecha de nacimiento con ocho dígitos.','error');clave.focus();return;}acceso('portal_autenticar',{nomina:id,clave:pass});});
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&/^[a-f0-9]{64}$/i.test(s.token)&&/^\d{1,12}$/.test(String(s.nomina))&&['lider','trabajador'].includes(s.tipo)){nomina.value=s.nomina;acceso('portal_reanudar',{token:s.token,tipo:s.tipo,nomina:s.nomina});}}catch(_){}
 })();

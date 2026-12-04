@@ -274,7 +274,10 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
 #worker-portal-cargando{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;margin:0;padding:0;min-height:100dvh;background:#f4f7fa;border:0;box-shadow:none}
 #worker-portal-cargando .eco360-loading-spinner{display:block;width:38px;height:38px;border:3px solid #dfe8f2;border-top-color:#17486f;border-radius:50%;animation:eco360-loading-spin .85s linear infinite}
 @keyframes eco360-loading-spin{to{transform:rotate(360deg)}}
-#worker-portal-cargando #worker-portal-estado,#worker-portal-cargando .eco360-loading-return{display:none}
+#worker-portal-cargando{flex-direction:column;text-align:center;padding:24px;gap:15px}
+#worker-portal-cargando #worker-portal-estado{display:block;max-width:550px;margin:0;font-size:clamp(18px,4vw,22px);font-weight:750;color:#0d2d4c;line-height:1.4}
+#worker-portal-detalle{max-width:350px;margin:0;color:#52677d;font-size:14px;line-height:1.55;font-weight:400}
+#worker-portal-cargando.eco360-loading-error #worker-portal-detalle,#worker-portal-cargando .eco360-loading-return{display:none}
 #worker-portal-cargando.eco360-loading-error{flex-direction:column;text-align:center;padding:24px}
 #worker-portal-cargando.eco360-loading-error .eco360-loading-spinner{display:none}
 #worker-portal-cargando.eco360-loading-error #worker-portal-estado{display:block;max-width:550px;margin:12px auto;color:#a31529;line-height:1.5}
@@ -285,9 +288,10 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
 </style></head><body><div class="screen"><header class="topbar"><img class="corporate" src="../assets/eco-cocacola-oficial.png" alt="Logotipo oficial de Embotelladora de Colima, Coca-Cola y Cervecería de la Costa" width="520" height="130"><h1 class="title">Evaluación 360 ECO</h1></header><main>  <!-- Acceso independiente para trabajadores: enlace ?page=trabajadores. -->
   <section id="view-trabajadores" class="eco360-worker-view main-view">
     <div id="worker-portal-retorno"><a href="../">Cambiar de nómina</a></div>
-    <div id="worker-portal-cargando" role="status" aria-live="polite" aria-label="Cargando evaluación">
+    <div id="worker-portal-cargando" role="status" aria-live="polite" aria-atomic="true">
       <span class="eco360-loading-spinner" aria-hidden="true"></span>
-      <p id="worker-portal-estado" role="alert"></p>
+      <p id="worker-portal-estado">Preparando la evaluación de tu líder…</p>
+      <p id="worker-portal-detalle">Estamos consultando tu información. No es necesario recargar la página.</p>
       <a class="eco360-loading-return" href="../">Volver al acceso</a>
     </div>
     <div id="worker-intro" class="eco360-worker-card">
@@ -385,7 +389,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
   function msg(id, texto, error) { const n=get(id); n.textContent=texto||''; n.className='eco360-worker-feedback'+(error?' error':''); }
   function estadoPortal(texto,error) {
     const panel=get('worker-portal-cargando'),mensaje=get('worker-portal-estado');
-    panel.hidden=false; panel.classList.toggle('eco360-loading-error',!!error); mensaje.textContent=error?texto:''; mensaje.style.color=error?'#a31529':'#60748a';
+    panel.hidden=false; panel.classList.toggle('eco360-loading-error',!!error); mensaje.textContent=texto; mensaje.style.color=error?'#a31529':'#0d2d4c';
   }
   function ocultarCargaPortal() { get('worker-portal-cargando').hidden=true; }
   function api(method,arg,yes,no) {
@@ -478,10 +482,13 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
         return;
       }
       loadDraft();
+      const avanceRecuperado=s.respuestas.some(v=>v!==null);
+      if(avanceRecuperado)estadoPortal('Recuperando tu evaluación en proceso…');
       const primeraPendiente=s.respuestas.findIndex(v=>v===null);
       s.indice=primeraPendiente<0?19:Math.floor(primeraPendiente/3);
       get('worker-intro').hidden=true;get('worker-finished').hidden=true;get('worker-questionnaire').hidden=false;
       renderQuestion();ocultarCargaPortal();window.scrollTo(0,0);
+      if(avanceRecuperado)msg('worker-question-status','Recuperamos tus respuestas de esta pestaña. Puedes continuar desde tu último avance.');
     },function(err) {setBusy(false);msg('worker-intro-status',err.message,true);estadoPortal(err.message||'No fue posible verificar tu participación.',true);});
   }
   function updateWorkerProgress() {
@@ -522,7 +529,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     const first=s.respuestas.findIndex(v=>v===null);
     if (first>=0) {s.indice=Math.floor(first/3);renderQuestion();msg('worker-question-status','Completa las 60 conductas antes de enviar.',true);return;}
     if (!window.confirm('¿Enviar las 60 respuestas de la evaluación de '+s.lider.nombre+'?')) return;
-    setBusy(true);msg('worker-question-status','Guardando y verificando tu evaluación. No cierres esta pantalla.');
+    setBusy(true);msg('worker-question-status','Registrando y verificando tu evaluación. No cierres esta pantalla.');
     const avisoDemora=setTimeout(()=>{if(s.ocupado)msg('worker-question-status','Seguimos verificando el registro. La operación puede tardar; no cierres esta pantalla.');},12000);
     api('guardarEvaluacionTrabajador360',{nominaTrabajador:s.nomina,nominaLider:s.lider.nomina,respuestas:s.respuestas.slice(),cicloId:s.datos.cicloId},function(r) {
       clearTimeout(avisoDemora);
@@ -586,7 +593,7 @@ body{margin:0;background:#f5f7fa;color:var(--ink);-webkit-font-smoothing:antiali
     // Evitar rechazo no manejado mientras se carga el catálogo.
     asignacionAnticipada.promise.catch(()=>{});
   }
-  estadoPortal('Cargando el cuestionario de tu líder…');
+  estadoPortal('Preparando la evaluación de tu líder…');
   const formularioListo=function(data){
     if (!data||!Array.isArray(data.preguntas)||data.preguntas.length!==60||
         data.preguntas.some((q,i)=>i%3!==0&&String(q.numeroComportamiento)!==String(data.preguntas[i-(i%3)].numeroComportamiento))) {

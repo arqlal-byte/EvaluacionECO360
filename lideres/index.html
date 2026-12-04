@@ -804,7 +804,7 @@ min-height:115px;
 </main>
 <script>
 /* API externa GitHub Pages ↔ Apps Script. Solo funciones de evaluación,
- * sin exponer operaciones administrativas y sin contraseña durante pruebas. */
+ * sin exponer operaciones administrativas; sesión de acceso del portal. */
 const ECO360_PORTAL_BRIDGE=(function(){'use strict';
   const endpoint='https://script.google.com/macros/s/AKfycbyYfau3oEdwrb4eoPjep-LbJijamSxF78QTVdj9jiNhP0DeMRJWCwb5zkKhMhMz8H7I/exec';
   const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -1002,7 +1002,8 @@ const ECO360_AVATAR_UI=(function(){
     const writes={guardarBorradores360:'lider_borradores', guardarEvaluaciones:'lider_guardar'};
     const action=reads[method]||writes[method];
     if (!action) { onError(new Error('La operación no está disponible en la evaluación de líderes.')); return; }
-    const task=reads[method] ? ECO360_PORTAL_BRIDGE.leer(action,{nominaTrabajador:arg}) : ECO360_PORTAL_BRIDGE.enviar(action,arg);
+    const token=sessionStorage.getItem('eco360:token');
+    const task=reads[method] ? ECO360_PORTAL_BRIDGE.leer(action,{nominaTrabajador:arg}) : ECO360_PORTAL_BRIDGE.enviar(action,Object.assign({},arg,{tokenAcceso360:token}));
     task.then(onSuccess).catch(e=>onError(e instanceof Error?e:new Error(String(e))));
   }
   function toggleBusy(b) {
@@ -1129,8 +1130,10 @@ const ECO360_AVATAR_UI=(function(){
     state.datos = null; state.respuestas = {}; state.evidenciasAuto = Array(20).fill(''); state.idx = 0;
     limpiarBusquedaLogin();
     $('login-form').reset(); status('login-status', '');
-    sessionStorage.removeItem('eco360:nomina');
-    window.location.assign('../');
+    const p={token:sessionStorage.getItem('eco360:token'),nomina:sessionStorage.getItem('eco360:nomina'),tipo:'lider'};
+    try{localStorage.removeItem('eco360:acceso:v1')}catch(_){}
+    ['nomina','ciclo','token','tipo','handoff:lider','handoff:trabajador','handoff:formulario'].forEach(k=>sessionStorage.removeItem('eco360:'+k));
+    ECO360_PORTAL_BRIDGE.enviar('portal_cerrar',p).catch(()=>{}).finally(()=>window.location.assign('../'));
   }
 
   function ratingControls(p) {
@@ -1710,7 +1713,7 @@ const ECO360_AVATAR_UI=(function(){
     // Se conserva la validación real del evaluador en obtenerEvaluacion (Apps Script).
     showScreen('login'); // El formulario heredado está oculto con CSS.
     const nominaPortal=(sessionStorage.getItem('eco360:nomina')||'').trim().replace(/^0+(?=\d)/,'');
-    if (!/^\d{1,12}$/.test(nominaPortal)) {
+    if (!/^\d{1,12}$/.test(nominaPortal) || !/^[a-f0-9]{64}$/i.test(sessionStorage.getItem('eco360:token')||'') || sessionStorage.getItem('eco360:tipo')!=='lider') {
       window.location.replace('../');
     } else {
       $('login-nomina').value=nominaPortal;
